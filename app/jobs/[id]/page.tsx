@@ -5,6 +5,7 @@ import { JsonLd } from "@/app/components/JsonLd";
 import { Recency } from "@/app/components/Recency";
 import { ReportListing } from "@/app/components/ReportListing";
 import { SaveButton } from "@/app/components/SaveButton";
+import { ShareLink } from "@/app/components/ShareLink";
 import { SiteFooter } from "@/app/components/SiteFooter";
 import { SiteHeader } from "@/app/components/SiteHeader";
 import { companySlug } from "@/lib/jobs";
@@ -172,6 +173,7 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
               ) : null}
               <p className="direct-note">Apply opens the employer’s website in a new tab.</p>
               {companyPath ? <p className="direct-note"><a href={companyPath}>See every open role at {job.company}</a>.</p> : null}
+              <ShareLink path={`/jobs/${encodeURIComponent(job.id)}`} title={`${job.title} at ${job.company}`} campaign="job" label="Share this job" />
               <ReportListing jobId={job.id} />
             </aside>
           </div>

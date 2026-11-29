@@ -49,3 +49,18 @@ export function pageMetadata({
     },
   };
 }
+
+/** Pages whose share links are tagged, so shared visits can be told apart in analytics. */
+export type ShareCampaign = "job" | "company";
+
+/**
+ * Absolute link for a share button, tagged with UTM parameters. Canonical URLs
+ * stay untagged; only the copied or shared link carries `utm_*`.
+ */
+export function shareUrl(pathname: string, campaign: ShareCampaign): string {
+  const url = new URL(pathname, SITE_URL);
+  url.searchParams.set("utm_source", "share");
+  url.searchParams.set("utm_medium", "link");
+  url.searchParams.set("utm_campaign", campaign);
+  return url.toString();
+}

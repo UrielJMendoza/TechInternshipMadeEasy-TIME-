@@ -183,6 +183,20 @@ test("the public Supabase reader refuses privileged keys and unsafe URLs", async
   }
 });
 
+test("share links carry UTM tags on an absolute timley.dev URL", async () => {
+  const site = await import(siteUrl);
+  assert.equal(
+    site.shareUrl("/jobs/job_0123456789abcdef", "job"),
+    "https://timley.dev/jobs/job_0123456789abcdef?utm_source=share&utm_medium=link&utm_campaign=job",
+  );
+  assert.equal(
+    site.shareUrl("/internships/notion", "company"),
+    "https://timley.dev/internships/notion?utm_source=share&utm_medium=link&utm_campaign=company",
+  );
+  // Keeps an already-encoded path as it is.
+  assert.ok(site.shareUrl("/internships/a%20b", "company").startsWith("https://timley.dev/internships/a%20b?"));
+});
+
 test("analytics loads only from this origin, which the page CSP already allows", async () => {
   const layout = await readFile(new URL("../app/layout.tsx", import.meta.url), "utf8");
   assert.match(layout, /<SiteAnalytics \/>/, "root layout should render the analytics component");

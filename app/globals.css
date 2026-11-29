@@ -1745,6 +1745,35 @@ a.company-rail-item:hover {
   line-height: 1.52;
 }
 
+.share-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.share-link .share-status {
+  max-width: none;
+  text-align: left;
+}
+
+.share-link button {
+  padding: 4px 0 3px;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--quiet);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.share-link button:hover,
+.share-link button:focus-visible {
+  border-color: var(--paper);
+  color: var(--paper);
+}
+
 .report-listing {
   margin-top: 20px;
   border-top: 1px solid var(--line);

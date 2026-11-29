@@ -298,6 +298,15 @@ test("company pages list that employer's roles and are linked from each listing"
   assert.ok(companies.length > 0, "the company page lists roles");
   assert.ok(companies.every((name) => name === company), "only that company's roles are listed");
 
+  assert.match(html, /<div class="share-link"><button type="button">Share this page<\/button>/);
+  assert.match(detail, /<div class="share-link"><button type="button">Share this job<\/button>/);
+
+  // A shared link's UTM tags never leak into the canonical URL.
+  const tagged = await htmlFor(`/jobs/${jobId}?utm_source=share&utm_medium=link&utm_campaign=job`);
+  assert.match(tagged, new RegExp(`<link rel="canonical" href="https://timley\\.dev/jobs/${jobId}"/?>`));
+  const taggedCompany = await htmlFor(`/internships/${slug}?utm_source=share&utm_medium=link&utm_campaign=company`);
+  assert.match(taggedCompany, new RegExp(`<link rel="canonical" href="https://timley\\.dev/internships/${slug}"/?>`));
+
   for (const missing of ["/internships/no-such-company", "/internships/Not%20A%20Slug"]) {
     const response = await render(missing);
     assert.equal(response.status, 404, missing);

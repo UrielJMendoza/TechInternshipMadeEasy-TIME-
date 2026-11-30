@@ -335,6 +335,26 @@ test("state pages list that state's roles and appear in the sitemap", async () =
   }
 });
 
+test("new this week page groups recent finds by day and appears in the sitemap", async () => {
+  const sitemap = await (await render("/sitemap.xml")).text();
+  assert.match(sitemap, /<loc>https:\/\/timley\.dev\/internships\/new<\/loc>\s*<lastmod>/);
+
+  const html = await htmlFor("/internships/new");
+  assert.match(html, /<title>New internships and new-grad jobs this week · Timley<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/timley\.dev\/internships\/new"\/?>/);
+  assert.match(html, /<h1>New internships and new-grad jobs this week<\/h1>/);
+  assert.match(html, /"@type":"BreadcrumbList"/);
+  assert.match(html, /<time dateTime="\d{4}-\d{2}-\d{2}">Found [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}<\/time>/);
+  assert.match(html, /href="\/feed\.xml"/);
+  assert.match(html, /href="\/internships\/category\/[a-z-]+"/);
+  assert.ok((html.match(/class="job-card"/g) ?? []).length > 0, "the page lists roles");
+  assert.ok(Number(html.match(/<p>([\d,]+) roles? Timley found in the last 7 days/)?.[1]?.replace(/,/g, "")) > 0);
+  // A static route, not a company slug.
+  assert.doesNotMatch(html, /Company not found/);
+  const home = await htmlFor("/");
+  assert.match(home, /href="\/internships\/new">New this week<\/a>/);
+});
+
 test("category pages list that specialization's roles and appear in the sitemap", async () => {
   const html = await htmlFor("/internships/category/software-engineering");
   assert.match(html, /<title>Software Engineering internships and new-grad jobs · Timley<\/title>/);

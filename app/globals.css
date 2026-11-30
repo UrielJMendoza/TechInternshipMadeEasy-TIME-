@@ -2497,3 +2497,17 @@ a.company-rail-item:hover {
 .saved-refresh-note, .saved-availability { font-size: 13px; line-height: 1.6; color: var(--muted); }
 .saved-availability { padding: 12px 20px 0; }
 .saved-previous-notes { font-size: 13px; white-space: pre-wrap; }
+
+.page-intro > p.new-week-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  max-width: 720px;
+  margin-top: 14px;
+}
+
+.new-week-more {
+  margin: 14px 0 0;
+  color: var(--quiet);
+  font-size: 14px;
+}

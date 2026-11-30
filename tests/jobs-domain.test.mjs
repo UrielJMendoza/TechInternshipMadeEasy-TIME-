@@ -41,6 +41,8 @@ const {
   getJobById,
   getNewestFoundJobs,
   getNewestPostedJobs,
+  getNewThisWeek,
+  NEW_THIS_WEEK_DAYS,
   getPopularCompanies,
   isNewThisWeek,
   isPossiblyClosed,
@@ -532,6 +534,49 @@ test("state pages list states with active roles and match the location filter", 
   for (const slug of ["texas", "Colorado", "co", "new--york", "../colorado", ""]) {
     assert.equal(findStatePage(slug, { snapshot, now: NOW }), null, slug);
   }
+});
+
+test("new this week groups the last seven days of finds by UTC day, newest first", () => {
+  const found = (id, firstSeenAt, overrides = {}) => rawRecord({
+    sourceRecordId: `greenhouse:${id}`,
+    requisitionId: id.toUpperCase(),
+    applicationUrl: `https://example.com/jobs/${id}`,
+    title: `Software Engineer Intern ${id}`,
+    employerPostedAt: firstSeenAt,
+    firstSeenAt,
+    lastSeenAt: "2026-08-19T16:00:00.000Z",
+    ...overrides,
+  });
+  const jobs = deduplicateJobs([
+    found("today", "2026-08-19T14:30:00.000Z"),
+    found("tue-early", "2026-08-18T09:00:00.000Z"),
+    found("tue-late", "2026-08-18T20:00:00.000Z"),
+    found("thu", "2026-08-13T01:00:00.000Z"),
+    found("too-old", "2026-08-12T17:00:00.000Z"),
+    found("backfill", "2026-08-17T12:00:00.000Z", { employerPostedAt: "2026-06-01T00:00:00.000Z" }),
+    found("closed", "2026-08-18T12:00:00.000Z", { active: false }),
+  ], { now: NOW });
+  const snapshot = { asOf: AS_OF, rawRecords: [], jobs };
+  const week = getNewThisWeek({ snapshot, now: NOW });
+
+  assert.equal(NEW_THIS_WEEK_DAYS, 7);
+  assert.equal(week.total, 4);
+  assert.equal(week.newestFirstSeenAt, "2026-08-19T14:30:00.000Z");
+  assert.deepEqual(week.days.map(({ date, label, total }) => [date, label, total]), [
+    ["2026-08-19", "Wed, Aug 19", 1],
+    ["2026-08-18", "Tue, Aug 18", 2],
+    ["2026-08-13", "Thu, Aug 13", 1],
+  ]);
+  assert.deepEqual(week.days[1].items.map((job) => job.title), [
+    "Software Engineer Intern tue-late",
+    "Software Engineer Intern tue-early",
+  ]);
+
+  const capped = getNewThisWeek({ snapshot, now: NOW, perDay: 1 });
+  assert.equal(capped.days[1].total, 2);
+  assert.deepEqual(capped.days[1].items.map((job) => job.title), ["Software Engineer Intern tue-late"]);
+
+  assert.deepEqual(getNewThisWeek({ snapshot, now: "2026-09-30T00:00:00.000Z" }), { total: 0, newestFirstSeenAt: undefined, days: [] });
 });
 
 test("category pages list specializations with active roles and match the jobs filter", () => {

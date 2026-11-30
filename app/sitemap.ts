@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getCategoryPages, getCompanyPages, getStatePages } from "@/lib/jobs";
+import { getCategoryPages, getCompanyPages, getNewThisWeek, getStatePages } from "@/lib/jobs";
 import { getPublicJobsSnapshot } from "@/lib/jobs/live";
 import { SITE_URL } from "@/lib/site";
 
@@ -21,6 +21,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: `${SITE_URL}/jobs`,
       lastModified: feedUpdatedAt,
       changeFrequency: "hourly",
+      priority: 0.9,
+    },
+    {
+      url: `${SITE_URL}/internships/new`,
+      lastModified: getNewThisWeek({ snapshot, perDay: 1 }).newestFirstSeenAt ?? feedUpdatedAt,
+      changeFrequency: "daily",
       priority: 0.9,
     },
     {

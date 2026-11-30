@@ -7,6 +7,7 @@ export function SiteFooter() {
       </div>
       <nav className="footer-links" aria-label="Footer navigation">
         <a href="/jobs">All jobs</a>
+        <a href="/internships/new">New this week</a>
         <a href="/saved">Saved</a>
         <a href="/how-it-works">How it works</a>
         <a href="/feed.xml">RSS feed</a>

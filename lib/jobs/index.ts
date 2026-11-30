@@ -2225,3 +2225,67 @@ export function findCompanyPage(slug: string, options: GetJobOptions = {}): Comp
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 160) return null;
   return getCompanyPages(options).find((company) => company.slug === slug) ?? null;
 }
+
+/** Days covered by the `/internships/new` page. */
+export const NEW_THIS_WEEK_DAYS = 7;
+const NEW_THIS_WEEK_PER_DAY = 24;
+
+export type NewThisWeekDay = {
+  /** UTC calendar day Timley first saw these roles, `YYYY-MM-DD`. */
+  date: string;
+  /** e.g. `Sat, Nov 28`. */
+  label: string;
+  /** Every role found that day; `items` holds at most `perDay` of them. */
+  total: number;
+  items: JobListItem[];
+};
+
+export type NewThisWeek = {
+  total: number;
+  newestFirstSeenAt?: string;
+  days: NewThisWeekDay[];
+};
+
+const NEW_THIS_WEEK_DAY_LABEL = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+/**
+ * Every public, active role Timley first saw in the last seven days, grouped by
+ * the UTC day it was found, newest day and newest find first. Roles whose posting
+ * date is 60+ days old (backfills Timley only just found) are left out, the same
+ * rule as the "New in 24 h" filter.
+ */
+export function getNewThisWeek(options: GetJobOptions & { perDay?: number } = {}): NewThisWeek {
+  const now = canonicalTimestamp(options.now ?? new Date(), "now");
+  const snapshot = options.snapshot ?? resolveSnapshot(options.asOf, now);
+  const nowMs = Date.parse(now);
+  const boundary = nowMs - NEW_THIS_WEEK_DAYS * DAY_MS;
+  const perDay = Math.max(1, Math.min(NEW_THIS_WEEK_PER_DAY, Math.floor(options.perDay ?? NEW_THIS_WEEK_PER_DAY)));
+  const jobs = snapshot.jobs
+    .filter((job) => {
+      if (!job.active || !isPubliclyEligible(job) || isPossiblyClosed(job, now)) return false;
+      const found = Date.parse(job.firstSeenAt);
+      return Number.isFinite(found) && found > boundary && found <= nowMs;
+    })
+    .sort((a, b) =>
+      a.firstSeenAt !== b.firstSeenAt
+        ? (a.firstSeenAt > b.firstSeenAt ? -1 : 1)
+        : lexicalCompare(a.id, b.id),
+    );
+  const days: NewThisWeekDay[] = [];
+  for (const job of jobs) {
+    const date = new Date(utcDayStart(new Date(job.firstSeenAt))).toISOString().slice(0, 10);
+    let day = days.at(-1);
+    if (!day || day.date !== date) {
+      day = { date, label: NEW_THIS_WEEK_DAY_LABEL.format(new Date(`${date}T00:00:00.000Z`)), total: 0, items: [] };
+      days.push(day);
+    }
+    day.total += 1;
+    if (day.items.length < perDay) day.items.push(toListItem(job, now));
+  }
+  return { total: jobs.length, newestFirstSeenAt: jobs[0]?.firstSeenAt, days };
+}

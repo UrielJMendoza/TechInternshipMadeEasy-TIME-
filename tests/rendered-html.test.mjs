@@ -486,3 +486,30 @@ test("job metadata is in the document head for browsers and every crawler", asyn
     assert.match(head, new RegExp(`<link rel="canonical" href="https://timley\\.dev/jobs/${jobId}"`), userAgent);
   }
 });
+
+
+test("alerts builds a copyable filtered RSS URL and explains delivery", async () => {
+  const html = await htmlFor("/alerts?level=internship&category=software-engineering&location=CO&fresh=true");
+  assert.match(html, /Get new roles in Discord, Slack or email/);
+  assert.match(html, /https:\/\/timley\.dev\/feed\.xml\?level=internship&amp;category=software-engineering&amp;location=CO&amp;fresh=true/);
+  assert.match(html, /Copy feed URL/);
+  assert.match(html, /\/feed subscribe/);
+  assert.match(html, /RSS-to-email/);
+  assert.match(html, /not instant/);
+  assert.match(html, /<label[^>]*for="feed-url"/);
+  const all = await htmlFor("/alerts");
+  assert.match(all, /value="https:\/\/timley\.dev\/feed\.xml"/);
+  const unknown = await htmlFor("/alerts?level=bad&category=bad&location=Atlantis&fresh=no");
+  assert.match(unknown, /value="https:\/\/timley\.dev\/feed\.xml"/);
+  const home = await htmlFor("/");
+  assert.match(home, /href="\/alerts">Job alerts<\/a>/);
+});
+
+
+test("alerts state links distinguish Washington from DC", async () => {
+  const wa = await htmlFor("/alerts?location=WA");
+  assert.match(wa, /value="https:\/\/timley\.dev\/feed\.xml\?location=WA"/);
+  const dc = await htmlFor("/alerts?location=DC");
+  assert.match(dc, /value="https:\/\/timley\.dev\/feed\.xml\?location=DC"/);
+  assert.match(dc, /value="DC" selected="">District of Columbia/);
+});

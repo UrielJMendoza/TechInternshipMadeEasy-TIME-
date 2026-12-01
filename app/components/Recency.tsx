@@ -127,3 +127,16 @@ export function Recency({
     </strong>
   );
 }
+
+export const FOUND_TIME_HINT = "When Timley first saw this role in a source it checks";
+
+/** Secondary "Found by Timley 3 hours ago" line shown next to a posting date. */
+export function FoundTime({ label, timestamp }: { label: string; timestamp?: string }) {
+  const visibleLabel = `Found by Timley ${label.toLowerCase()}`;
+  const dateTime = timestamp && Number.isFinite(Date.parse(timestamp)) ? timestamp : undefined;
+  return (
+    <span className="found-time" title={FOUND_TIME_HINT}>
+      <time dateTime={dateTime}>{visibleLabel}</time>
+    </span>
+  );
+}

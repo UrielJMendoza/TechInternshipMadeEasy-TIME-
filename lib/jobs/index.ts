@@ -371,6 +371,12 @@ export type JobListItem = {
   lastCheckedAt?: string;
   /** Timley first found this listing within 24 hours of the page's evaluation time. */
   isNew?: boolean;
+  /**
+   * "3 hours ago" when Timley first saw the role, shown beside a posting date.
+   * Only set when the card leads with a posting date and the role was found
+   * less than FOUND_TIME_DAYS ago; undated roles already show their found time.
+   */
+  foundLabel?: string;
   /** The source posting date is at least STALE_LISTING_DAYS old, so the role may be closed. */
   possiblyClosed?: boolean;
 };
@@ -1727,6 +1733,20 @@ function matchesFilters(job: CanonicalJob, filters: JobFilters, evaluatedAt: str
   return true;
 }
 
+/** Found-time labels only show for roles Timley first saw within this many days. */
+export const FOUND_TIME_DAYS = 7;
+
+/** Display-only: the found-time label when it adds something the posting date doesn't. */
+export function foundTimeLabel(job: CanonicalJob, now: string | Date): string | undefined {
+  if (!job.employerPostedAt) return undefined;
+  const found = Date.parse(job.firstSeenAt);
+  const reference = asDate(now, "now").getTime();
+  if (!Number.isFinite(found) || found > reference || reference - found >= FOUND_TIME_DAYS * DAY_MS) {
+    return undefined;
+  }
+  return relativeDateLabel(job.firstSeenAt, now);
+}
+
 function toListItem(job: CanonicalJob, now: string | Date): JobListItem {
   const freshness = getFreshness(job, now);
   const reportedAfterDiscovery = Boolean(
@@ -1769,6 +1789,7 @@ function toListItem(job: CanonicalJob, now: string | Date): JobListItem {
     lastSeenAt: job.lastSeenAt,
     lastCheckedAt: job.lastCheckedAt,
     isNew: isNewListing(job, now),
+    foundLabel: foundTimeLabel(job, now),
     possiblyClosed: isPossiblyClosed(job, now),
   };
 }

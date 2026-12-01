@@ -46,6 +46,8 @@ const {
   getPopularCompanies,
   isNewThisWeek,
   isPossiblyClosed,
+  FOUND_TIME_DAYS,
+  foundTimeLabel,
   STALE_LISTING_DAYS,
   normalizeAtsHostname,
   normalizeEmployer,
@@ -432,6 +434,33 @@ test("listings posted 60+ days ago are tagged may-be-closed and kept out of New 
   assert.equal(filled.at(-1).possiblyClosed, true);
   const onlyStale = { ...snapshot, jobs: jobs.filter((job) => isPossiblyClosed(job, NOW)) };
   assert.equal(getNewestPostedJobs({ limit: 6, snapshot: onlyStale, now: NOW }).length, 1);
+});
+
+test("cards add Timley's found time next to a posting date, only for roles found in the last 7 days", () => {
+  const hoursBefore = (hours) => new Date(Date.parse(NOW) - hours * 3_600_000).toISOString();
+  assert.equal(FOUND_TIME_DAYS, 7);
+  const jobs = deduplicateJobs([
+    // Posted two days ago, but Timley only found it 3 hours ago.
+    rawRecord({ sourceRecordId: "greenhouse:found-recent", requisitionId: "REQ-501", applicationUrl: "https://example.com/jobs/req-501", employerPostedAt: hoursBefore(48), firstSeenAt: hoursBefore(3), lastSeenAt: NOW }),
+    rawRecord({ sourceRecordId: "greenhouse:found-edge", requisitionId: "REQ-502", applicationUrl: "https://example.com/jobs/req-502", employerPostedAt: hoursBefore(200), firstSeenAt: hoursBefore(24 * 6.9), lastSeenAt: NOW }),
+    rawRecord({ sourceRecordId: "greenhouse:found-old", requisitionId: "REQ-503", applicationUrl: "https://example.com/jobs/req-503", employerPostedAt: hoursBefore(300), firstSeenAt: hoursBefore(24 * 7), lastSeenAt: NOW }),
+    // No posting date: the card already leads with "Found by Timley", so no second line.
+    rawRecord({ sourceRecordId: "greenhouse:undated", requisitionId: "REQ-504", applicationUrl: "https://example.com/jobs/req-504", employerPostedAt: null, firstSeenAt: hoursBefore(2), lastSeenAt: NOW }),
+  ], { now: NOW });
+  const snapshot = { asOf: NOW, rawRecords: [], jobs };
+  const byRequisition = (items, id) => items.find((job) => job.applyUrl.endsWith(id));
+
+  const all = queryJobs(parseFilters(), { snapshot, now: NOW });
+  assert.equal(byRequisition(all.items, "req-501").foundLabel, "3 hours ago");
+  assert.equal(byRequisition(all.items, "req-502").foundLabel, "6 days ago");
+  assert.equal(byRequisition(all.items, "req-503").foundLabel, undefined);
+  assert.equal(byRequisition(all.items, "req-504").freshnessKind, "found");
+  assert.equal(byRequisition(all.items, "req-504").foundLabel, undefined);
+
+  // A found time in the future of the page's clock never shows.
+  const recent = jobs.find((job) => job.applicationUrl.endsWith("req-501"));
+  assert.equal(foundTimeLabel(recent, hoursBefore(4)), undefined);
+  assert.equal(getJobById(recent.id, { snapshot, now: NOW }).foundLabel, "3 hours ago");
 });
 
 test("the RSS order puts the most recently found jobs first, whatever the company name", () => {

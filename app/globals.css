@@ -1732,6 +1732,20 @@ a.company-rail-item:hover {
   --recency-color: #f27d7d;
 }
 
+.recency-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.found-time {
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
 .job-facts .recency,
 .detail-title .job-meta .recency,
 .detail-fact .recency {

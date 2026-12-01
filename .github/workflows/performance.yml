@@ -6,7 +6,8 @@ on:
 
 permissions:
   contents: read
-  deployments: read
+  checks: read
+  statuses: read
 
 concurrency:
   group: performance-${{ github.event.pull_request.number }}
@@ -25,21 +26,24 @@ jobs:
           script: |
             const sha = context.payload.pull_request.head.sha;
             for (let attempt = 0; attempt < 40; attempt++) {
-              const deployments = await github.rest.repos.listDeployments({
-                ...context.repo, sha, per_page: 100,
+              const { data: status } = await github.rest.repos.getCombinedStatusForRef({
+                ...context.repo, ref: sha, per_page: 100,
               });
-              for (const deployment of deployments.data) {
-                if (deployment.environment.toLowerCase() === 'production') continue;
-                const { data: statuses } = await github.rest.repos.listDeploymentStatuses({
-                  ...context.repo, deployment_id: deployment.id, per_page: 1,
+              const ready = status.statuses.some(s => s.context === 'Vercel' && s.state === 'success');
+              if (ready) {
+                const { data: checks } = await github.rest.checks.listForRef({
+                  ...context.repo, ref: sha, per_page: 100,
                 });
-                const status = statuses[0];
-                if (status?.state !== 'success' || !status.environment_url) continue;
-                const url = new URL(status.environment_url);
-                if (url.protocol !== 'https:' || !url.hostname.endsWith('.vercel.app') || url.username || url.password) continue;
-                core.setOutput('url', url.origin);
-                core.info(`Measuring preview for ${sha}: ${url.origin}`);
-                return;
+                for (const check of checks.check_runs) {
+                  if (check.head_sha !== sha || check.app?.slug !== 'vercel' || check.name !== 'Vercel Preview Comments') continue;
+                  const match = check.output?.summary?.match(/https:\/\/vercel\.live\/open-feedback\/([^?\s)]+)/);
+                  if (!match) continue;
+                  const url = new URL('https://' + match[1]);
+                  if (!url.hostname.endsWith('.vercel.app') || url.username || url.password || url.port) continue;
+                  core.setOutput('url', url.origin);
+                  core.info(`Measuring preview for ${sha}: ${url.origin}`);
+                  return;
+                }
               }
               await new Promise(resolve => setTimeout(resolve, 15000));
             }

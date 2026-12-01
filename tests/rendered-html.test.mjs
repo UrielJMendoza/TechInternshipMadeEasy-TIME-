@@ -184,6 +184,19 @@ test("the New in 24 h toggle server-renders, keeps other filters, and badges new
   assert.doesNotMatch(fresh, /may be closed/, "the 24-hour view leaves out postings 60+ days old");
 });
 
+test("cards with a posting date also say when Timley found the role, with a tooltip", async () => {
+  const html = await htmlFor("/jobs");
+  const found = html.match(/<span class="found-time" title="([^"]+)"><time dateTime="([^"]+)">Found by Timley (?:<!-- -->)?([^<]+)<\/time><\/span>/);
+  assert.ok(found, "the demo feed has dated listings Timley found in the last 7 days");
+  assert.match(found[1], /When Timley first saw this role/);
+  assert.ok(Number.isFinite(Date.parse(found[2])));
+  assert.match(found[3], /^(?:just now|\d+ (?:minute|hour|day)s? ago)$/);
+  // Undated cards already lead with "Found by Timley", so they never get the second line.
+  for (const card of html.split('class="job-card"').slice(1).filter((card) => card.includes('class="found-time"'))) {
+    assert.doesNotMatch(card, /class="recency[^"]*" aria-label="Found by Timley/);
+  }
+});
+
 test("shareable filters server-render their active state without a cursor", async () => {
   const html = await htmlFor("/jobs?level=internship&q=software&major=computer-science&niche=software-engineering&remote=true");
 

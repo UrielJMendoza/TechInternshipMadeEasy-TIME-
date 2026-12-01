@@ -35,6 +35,7 @@ export type JobCardData = {
   lastSeenAt?: string;
   lastCheckedAt?: string;
   isNew?: boolean;
+  foundLabel?: string;
   possiblyClosed?: boolean;
 };
 

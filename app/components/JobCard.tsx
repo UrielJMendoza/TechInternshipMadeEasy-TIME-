@@ -2,7 +2,7 @@
 
 import type { JobCardData } from "./job-types";
 import { CompanyLogo } from "./CompanyLogo";
-import { Recency } from "./Recency";
+import { FoundTime, Recency } from "./Recency";
 import { SaveButton } from "./SaveButton";
 import { jobDetailHref } from "@/lib/navigation/job-return-path";
 
@@ -27,6 +27,7 @@ export function JobCard({ job, liveRecency = false, returnTo = "/jobs" }: JobCar
   const compensationAndSponsorship = [compensation, sponsorship].filter(Boolean).join(" · ");
   // Saved jobs keep the flag from when they were saved, so only fresh feeds show it.
   const showNewBadge = Boolean(job.isNew) && !liveRecency;
+  const foundLabel = liveRecency ? undefined : job.foundLabel;
 
   return (
     <article className="job-card" id={cardId} aria-labelledby={titleId}>
@@ -50,13 +51,16 @@ export function JobCard({ job, liveRecency = false, returnTo = "/jobs" }: JobCar
         </p>
       </div>
       <div className="job-facts" aria-label="Job details">
-        <Recency
-          kind={job.freshnessKind}
-          label={job.freshnessLabel}
-          timestamp={job.postedAt ?? job.firstSeenAt}
-          precision={job.postedAtPrecision}
-          recalculate={liveRecency}
-        />
+        <span className="recency-stack">
+          <Recency
+            kind={job.freshnessKind}
+            label={job.freshnessLabel}
+            timestamp={job.postedAt ?? job.firstSeenAt}
+            precision={job.postedAtPrecision}
+            recalculate={liveRecency}
+          />
+          {foundLabel ? <FoundTime label={foundLabel} timestamp={job.firstSeenAt} /> : null}
+        </span>
         <span>{job.roleLevel} · {job.workplace}</span>
         {compensationAndSponsorship ? <span>{compensationAndSponsorship}</span> : null}
       </div>

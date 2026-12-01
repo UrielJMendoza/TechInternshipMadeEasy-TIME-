@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CompanyLogo } from "@/app/components/CompanyLogo";
 import { JsonLd } from "@/app/components/JsonLd";
-import { Recency } from "@/app/components/Recency";
+import { FOUND_TIME_HINT, Recency } from "@/app/components/Recency";
 import { ReportListing } from "@/app/components/ReportListing";
 import { SaveButton } from "@/app/components/SaveButton";
 import { ShareLink } from "@/app/components/ShareLink";
@@ -148,6 +148,9 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
             <aside className="detail-aside" aria-label="Listing details">
               <h2>Listing details</h2>
               <div className="detail-fact"><span>Recency</span><Recency kind={job.freshnessKind} label={job.freshnessLabel} timestamp={job.postedAt ?? job.firstSeenAt} precision={job.postedAtPrecision} /></div>
+              {job.foundLabel ? (
+                <div className="detail-fact"><span>Found by Timley</span><strong title={FOUND_TIME_HINT}><time dateTime={job.firstSeenAt}>{job.foundLabel}</time></strong></div>
+              ) : null}
               <div className="detail-fact"><span>Date source</span><strong>{dateSource}</strong></div>
               {job.possiblyClosed ? (
                 <div className="detail-fact"><span>Status</span><strong className="stale-note">Posted 60+ days ago, may be closed</strong></div>

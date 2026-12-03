@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { JobCard } from "@/app/components/JobCard";
 import { JsonLd } from "@/app/components/JsonLd";
+import { ShareLink } from "@/app/components/ShareLink";
 import { SiteFooter } from "@/app/components/SiteFooter";
 import { SiteHeader } from "@/app/components/SiteHeader";
 import { getCategoryPages, getNewThisWeek, NEW_THIS_WEEK_DAYS } from "@/lib/jobs";
@@ -47,6 +48,10 @@ export default async function NewThisWeekPage() {
         <p>
           {`${roles(week.total)} Timley found in the last ${NEW_THIS_WEEK_DAYS} days, newest first. Apply on the employer website.`}
         </p>
+        <div className="roundup-actions">
+          <ShareLink path={PATH} title="New internships and new-grad jobs this week" campaign="roundup" label="Share this roundup" />
+          <a className="text-link" href="/alerts">Get job alerts</a>
+        </div>
         <p className="new-week-links">
           <a className="text-link" href="/jobs?fresh=true">New in 24 h</a>
           <a className="text-link" href="/feed.xml">RSS feed</a>

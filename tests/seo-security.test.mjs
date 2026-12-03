@@ -193,6 +193,10 @@ test("share links carry UTM tags on an absolute timley.dev URL", async () => {
     site.shareUrl("/internships/notion", "company"),
     "https://timley.dev/internships/notion?utm_source=share&utm_medium=link&utm_campaign=company",
   );
+  assert.equal(
+    site.shareUrl("/internships/new", "roundup"),
+    "https://timley.dev/internships/new?utm_source=share&utm_medium=link&utm_campaign=roundup",
+  );
   // Keeps an already-encoded path as it is.
   assert.ok(site.shareUrl("/internships/a%20b", "company").startsWith("https://timley.dev/internships/a%20b?"));
 });

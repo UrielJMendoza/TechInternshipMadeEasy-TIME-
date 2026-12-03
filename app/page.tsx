@@ -50,6 +50,27 @@ export default async function Home() {
             />
             <button type="submit">Search jobs</button>
           </form>
+          <nav aria-label="Quick job picks" className="home-discovery">
+            <div className="home-discovery-filters">
+              <a href="/jobs?fresh=true"><span className="discovery-dot" aria-hidden="true" /> Found in 24h</a>
+              <a href="/jobs?remote=true">Remote roles</a>
+              <a href="/jobs?location=CO">Colorado roles</a>
+            </div>
+            <div className="home-discovery-panels">
+              <a href="/internships/new">
+                <span className="discovery-kicker">THE WEEKLY ROUNDUP</span>
+                <strong>New this week</strong>
+                <span className="discovery-description">See fresh finds, grouped by day.</span>
+                <span className="discovery-arrow" aria-hidden="true">→</span>
+              </a>
+              <a href="/alerts">
+                <span className="discovery-kicker">FOLLOW YOUR SEARCH</span>
+                <strong>Get job alerts</strong>
+                <span className="discovery-description">Send matching roles to your RSS reader.</span>
+                <span className="discovery-arrow" aria-hidden="true">→</span>
+              </a>
+            </div>
+          </nav>
           <a className="text-link home-intro-link" href="/jobs">Browse all jobs</a>
         </div>
       </section>

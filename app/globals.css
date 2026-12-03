@@ -208,6 +208,109 @@ summary {
   margin-top: 14px;
 }
 
+/* Start on real filters or follow the feed without an account. */
+.home-discovery {
+  display: grid;
+  width: min(680px, 100%);
+  gap: 14px;
+  margin-top: 13px;
+}
+
+.home-discovery-filters,
+.roundup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.home-discovery-filters > a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 100px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.discovery-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #67d391;
+}
+
+.home-discovery-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 8px;
+}
+
+.home-discovery-panels > a {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  align-content: start;
+  min-width: 0;
+  padding: 12px 31px 12px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: linear-gradient(115deg, #141a2f, var(--surface) 86%);
+}
+
+.home-discovery-panels > a:nth-child(2) {
+  background: linear-gradient(115deg, #101f1a, var(--surface) 86%);
+}
+
+.home-discovery a:hover,
+.home-discovery a:focus-visible {
+  border-color: var(--blue);
+  color: var(--paper);
+}
+
+.discovery-kicker {
+  color: #9db0ff;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.home-discovery-panels > a:nth-child(2) .discovery-kicker {
+  color: #85dbad;
+}
+
+.home-discovery-panels strong {
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.discovery-description {
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.discovery-arrow {
+  position: absolute;
+  top: 11px;
+  right: 12px;
+  color: var(--quiet);
+}
+
+.roundup-actions {
+  gap: 7px 16px;
+  margin-top: 12px;
+}
+
+.roundup-actions button,
+.roundup-actions > a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
 .home-search {
   display: grid;
   width: min(680px, 100%);

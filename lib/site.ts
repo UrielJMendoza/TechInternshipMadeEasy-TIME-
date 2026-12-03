@@ -51,7 +51,7 @@ export function pageMetadata({
 }
 
 /** Pages whose share links are tagged, so shared visits can be told apart in analytics. */
-export type ShareCampaign = "job" | "company";
+export type ShareCampaign = "job" | "company" | "roundup";
 
 /**
  * Absolute link for a share button, tagged with UTM parameters. Canonical URLs

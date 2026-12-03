@@ -108,6 +108,17 @@ test("homepage renders the focused account-free product and bespoke sharing meta
   assert.doesNotMatch(html, />\s*(?:Account|Tracker|Alerts)\s*</i);
 });
 
+test("home shortcuts lead to real entry points and the weekly roundup supports sharing", async () => {
+  const home = await htmlFor("/");
+  const shortcuts = home.match(/<nav aria-label="Quick job picks"[^>]*>(.*?)<\/nav>/s)?.[1] ?? "";
+  for (const href of ["/jobs?fresh=true", "/jobs?location=CO", "/jobs?remote=true", "/internships/new", "/alerts"]) {
+    assert.ok(shortcuts.includes(`href="${href}"`), `homepage gives users one-tap access to ${href}`);
+  }
+  const week = await htmlFor("/internships/new");
+  assert.match(week, /<button type="button">Share this roundup<\/button>/);
+  assert.match(week, /href="\/alerts">Get job alerts<\/a>/);
+});
+
 test("jobs HTML contains one 36-job server page and stays below the payload ceiling", async (t) => {
   const html = await htmlFor("/jobs");
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");

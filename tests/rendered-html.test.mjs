@@ -530,6 +530,19 @@ test("alerts builds a copyable filtered RSS URL and explains delivery", async ()
 });
 
 
+test("email setup is easy to find and keeps address entry off Timley", async () => {
+  const html = await htmlFor("/alerts?level=internship&category=software-engineering&location=CO");
+  assert.match(html, /href="#email-alerts">Email alerts<\/a>/);
+  const email = html.match(/<section aria-labelledby="email-alerts">([\s\S]*?)<\/section>/)?.[1] ?? "";
+  assert.match(email, /href="https:\/\/blogtrottr\.com\/"[^>]*>Open Blogtrottr<\/a>/);
+  assert.match(email, /Daily digest/);
+  assert.match(email, /confirm/i);
+  assert.match(email, /unsubscribe/i);
+  assert.match(email, /Timley never receives your email address/);
+  assert.doesNotMatch(html, /<input[^>]*type="email"/);
+  assert.match(html, /https:\/\/timley\.dev\/feed\.xml\?level=internship&amp;category=software-engineering&amp;location=CO/);
+});
+
 test("alerts state links distinguish Washington from DC", async () => {
   const wa = await htmlFor("/alerts?location=WA");
   assert.match(wa, /value="https:\/\/timley\.dev\/feed\.xml\?location=WA"/);

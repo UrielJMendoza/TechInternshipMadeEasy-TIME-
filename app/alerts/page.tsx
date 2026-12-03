@@ -6,7 +6,7 @@ import { FeedCopy } from "./FeedCopy";
 
 export const metadata = pageMetadata({
   title: "Free job alerts | Timley",
-  description: "Build a filtered RSS feed for internship and new-grad alerts in Discord, Slack or email.",
+  description: "Get free internship and new-grad alerts by email, Discord or Slack. Choose your role type, category and location.",
   path: "/alerts",
 });
 
@@ -33,9 +33,14 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
       <SiteHeader />
       <article className="method-shell">
         <header className="method-intro">
-          <p className="eyebrow">Free RSS feeds</p>
+          <p className="eyebrow">Free job alerts</p>
           <h1>Get new roles in Discord, Slack or email</h1>
-          <p>Choose your filters, copy the feed, then subscribe with a reader or service you use.</p>
+          <p>Choose the roles you want, then get new matches in your inbox or wherever you check updates.</p>
+          <nav className="roundup-actions" aria-label="Alert delivery options">
+            <a className="text-link" href="#email-alerts">Email alerts</a>
+            <a className="text-link" href="#discord-alerts">Discord</a>
+            <a className="text-link" href="#slack-alerts">Slack</a>
+          </nav>
         </header>
         <div className="method-sections" style={{ display: "block" }}>
           <section aria-labelledby="choose-filters">
@@ -65,18 +70,25 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
             <p><a className="text-link" href={feed}>Open this feed</a></p>
             <p>The feed includes up to 60 matching roles, newest found first. New in 24 h uses when Timley first saw a role, not its posting date. Leave it off if your reader checks less often.</p>
           </section>
-          <section>
-            <h2>Discord</h2>
+          <section aria-labelledby="email-alerts">
+            <h2 id="email-alerts">Get a daily email digest</h2>
+            <p>Blogtrottr is a separate RSS-to-email service with a free, ad-supported option. You don’t need a Timley or Blogtrottr account.</p>
+            <ol>
+              <li>Choose your filters above, select <strong>Build feed URL</strong>, then copy the URL.</li>
+              <li>Open Blogtrottr, paste the URL, enter your email there and select <strong>Daily digest</strong>.</li>
+              <li>Confirm your subscription using the link Blogtrottr emails you.</li>
+            </ol>
+            <p><a className="button primary" href="https://blogtrottr.com/" rel="noreferrer">Open Blogtrottr</a></p>
+            <p>Timley never receives your email address. You can unsubscribe from any digest.</p>
+          </section>
+          <section aria-labelledby="discord-alerts">
+            <h2 id="discord-alerts">Discord</h2>
             <p>In a server you manage, choose an RSS bot with a free tier and add this feed. Use its channel delivery option, or create a webhook in the destination channel and give that URL only to the bot. Keep webhook URLs private. Bot limits may vary.</p>
           </section>
-          <section>
-            <h2>Slack</h2>
+          <section aria-labelledby="slack-alerts">
+            <h2 id="slack-alerts">Slack</h2>
             <p>Install Slack’s RSS app, then send <code style={{ overflowWrap: "anywhere" }}>/feed subscribe {feed}</code> in your chosen channel. Your workspace may require an admin to install the app.</p>
             <a className="text-link" href="https://slack.com/help/articles/218688467-Add-RSS-feeds-to-Slack">Slack RSS setup instructions</a>
-          </section>
-          <section>
-            <h2>Email</h2>
-            <p>Paste this URL into an RSS-to-email service, choose its free plan if available, and follow its email confirmation steps. Delivery timing and free limits depend on that service.</p>
           </section>
           <section>
             <h2>When alerts arrive</h2>

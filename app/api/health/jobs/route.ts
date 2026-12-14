@@ -14,9 +14,10 @@ export async function GET() {
 
   const health = getPublicJobsFeedHealth();
   const ingestion = await ingestionRequest;
-  // "deferred" serves recent data while an over-budget sync waits; the feed
-  // marks it healthy only while that data is younger than a day.
-  const serving = health.mode === "live" || health.mode === "deferred";
+  // "deferred" serves recent data while an over-budget sync waits, and
+  // "partial" adds the newest discoveries to the bundle; the feed marks either
+  // healthy only while the data underneath is younger than a day.
+  const serving = health.mode === "live" || health.mode === "partial" || health.mode === "deferred";
   const healthy = health.status === "healthy" && serving && ingestion?.healthy === true;
 
   return Response.json(

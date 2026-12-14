@@ -1,12 +1,14 @@
 type SiteHeaderProps = {
-  active?: "home" | "jobs" | "saved";
+  active?: "home" | "jobs" | "saved" | "autofill" | "alerts";
 };
 
-export function SiteHeader({ active = "home" }: SiteHeaderProps) {
+export function SiteHeader({ active }: SiteHeaderProps) {
   const links = [
     { href: "/", label: "Latest", id: "home" },
     { href: "/jobs", label: "All jobs", id: "jobs" },
     { href: "/saved", label: "Saved", id: "saved" },
+    { href: "/autofill", label: "Autofill", id: "autofill" },
+    { href: "/alerts", label: "Job alerts", id: "alerts" },
   ] as const;
 
   return (

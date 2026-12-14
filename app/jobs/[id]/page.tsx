@@ -137,12 +137,14 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
               <h2>About this opportunity</h2>
               <p>{job.summary ?? "Timley does not have a verified description for this listing. Use “Apply now” to review the complete role details on the employer’s application page."}</p>
               {job.requirements?.length ? <><h2>From the employer’s requirements</h2><ul>{job.requirements.map(requirement=><li key={requirement}>{requirement}</li>)}</ul></> : null}
+              <h2>Apply with Timley</h2>
+              <p><a className="text-link" href="/autofill" target="_blank" rel="noopener noreferrer">Set up application autofill ↗</a> to reuse your contact details, links and education. Review and submit on the employer’s site.</p>
               <h2>Before you apply</h2>
               <ul>
                 {job.eligibilityNeedsReview ? <li>The discovery source lists this as an early-career opportunity. Timley has not confirmed the qualifying graduate or experience requirements; check them with the employer.</li> : null}
                 <li>Review the complete requirements and closing date on the employer’s application page.</li>
                 <li>{compensationNote}</li>
-                <li>Timley does not collect your résumé or application data.</li>
+                <li>Timley keeps your optional autofill profile in this browser.</li>
               </ul>
             </div>
             <aside className="detail-aside" aria-label="Listing details">

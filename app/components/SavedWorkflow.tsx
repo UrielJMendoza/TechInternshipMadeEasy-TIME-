@@ -9,14 +9,14 @@ let cachedRaw: string | undefined;
 let cachedWorkflow: Readonly<Record<string, SavedJobWorkflow>> = EMPTY_WORKFLOW;
 let storageListenerAttached = false;
 
-type SavedJobStatus = "saved" | "applied" | "interviewing" | "offer" | "closed";
+export type SavedJobStatus = "saved" | "applied" | "interviewing" | "offer" | "closed";
 
 type SavedJobWorkflow = {
   status: SavedJobStatus;
   note: string;
 };
 
-const STATUS_OPTIONS: ReadonlyArray<{ value: SavedJobStatus; label: string }> = [
+export const STATUS_OPTIONS: ReadonlyArray<{ value: SavedJobStatus; label: string }> = [
   { value: "saved", label: "Saved" },
   { value: "applied", label: "Applied" },
   { value: "interviewing", label: "Interviewing" },
@@ -104,9 +104,17 @@ function writeWorkflow(workflow: Readonly<Record<string, SavedJobWorkflow>>) {
   return true;
 }
 
+export function useWorkflows() {
+  return useSyncExternalStore(subscribe, getWorkflowSnapshot, () => EMPTY_WORKFLOW);
+}
+
+export function workflowFor(workflows: ReturnType<typeof useWorkflows>, jobId: string, legacyIds: readonly string[] = []): SavedJobWorkflow {
+  return workflows[jobId] ?? legacyIds.map(id => workflows[id]).find(Boolean) ?? { status: "saved", note: "" };
+}
+
 export function SavedWorkflow({ jobId, jobTitle, legacyIds = [] }: { jobId: string; jobTitle: string; legacyIds?: readonly string[] }) {
-  const workflows = useSyncExternalStore(subscribe, getWorkflowSnapshot, () => EMPTY_WORKFLOW);
-  const workflow = workflows[jobId] ?? legacyIds.map(id => workflows[id]).find(Boolean) ?? { status: "saved", note: "" };
+  const workflows = useWorkflows();
+  const workflow = workflowFor(workflows, jobId, legacyIds);
   const otherNotes = [...new Set(legacyIds.filter(id => id !== jobId).map(id => workflows[id]?.note).filter(note => note && note !== workflow.note))];
   const [storageError, setStorageError] = useState("");
 

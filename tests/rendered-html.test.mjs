@@ -526,3 +526,36 @@ test("alerts state links distinguish Washington from DC", async () => {
   assert.match(dc, /value="https:\/\/timley\.dev\/feed\.xml\?location=DC"/);
   assert.match(dc, /value="DC" selected="">District of Columbia/);
 });
+
+test("discovery and application tools are linked, canonical and crawlable", async () => {
+  const home = await htmlFor("/");
+  const sitemap = await (await render("/sitemap.xml")).text();
+  for (const path of ["/internships", "/autofill", "/alerts"]) {
+    assert.ok(home.includes(`href="${path}"`));
+    assert.ok(sitemap.includes(`<loc>https://timley.dev${path}</loc>`));
+    const html = await htmlFor(path);
+    assert.ok(html.includes(`rel="canonical" href="https://timley.dev${path}"`));
+    assert.doesNotMatch(html, /name="robots" content="noindex/);
+  }
+  const directory = await htmlFor("/internships");
+  assert.match(directory, /href="\/internships\/category\/software-engineering"/);
+  assert.match(directory, /href="\/internships\/in\/[a-z-]+"/);
+  assert.match(directory, /href="\/internships\/[a-z-]+"/);
+  assert.match(directory, /"@type":"BreadcrumbList"/);
+  const autofill = await htmlFor("/autofill");
+  assert.match(autofill, /href="\/timley-autofill.zip"/);
+  assert.doesNotMatch(autofill, /<form|<input/);
+  assert.match(autofill, /never submits an application/);
+});
+
+test("a filtered job search keeps the same filters for alerts and drops unrelated URL parameters", async () => {
+  const query = "level=internship&q=systems&remote=true&unrestricted=true";
+  const escaped = query.replaceAll("&", "&amp;");
+  const jobs = await htmlFor("/jobs?" + query);
+  assert.ok(jobs.includes(`href="/alerts?search=1&amp;${escaped}"`));
+  const alerts = await htmlFor("/alerts?search=1&" + query + "&cursor=invalid&other=untrusted");
+  assert.ok(alerts.includes(`value="https://timley.dev/feed.xml?${escaped}"`));
+  assert.ok(alerts.includes(`href="/jobs?${escaped}"`));
+  assert.match(alerts, /Hide sponsorship limits/);
+  assert.match(alerts, /rel="canonical" href="https:\/\/timley.dev\/alerts"/);
+});

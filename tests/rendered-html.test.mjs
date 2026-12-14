@@ -64,7 +64,8 @@ test("homepage renders the focused account-free product and bespoke sharing meta
   assert.match(html, /Internships and new-grad jobs, newest first/);
   assert.match(html, /Search jobs/);
   assert.match(html, /<form(?=[^>]*class="home-search")(?=[^>]*action="\/jobs")(?=[^>]*method="get")(?=[^>]*role="search")[^>]*>/);
-  assert.match(html, /<input(?=[^>]*name="q")(?=[^>]*type="search")(?=[^>]*placeholder="Search title, company, location, or keyword")[^>]*>/);
+  assert.match(html, /<input(?=[^>]*name="q")(?=[^>]*type="search")(?=[^>]*placeholder="Job title or company")[^>]*>/);
+  assert.match(html, /<input(?=[^>]*name="location")(?=[^>]*placeholder="City or state")[^>]*>/);
   assert.match(html, /Browse all jobs/);
   assert.match(html, /Newest listings/);
   const homeCards = (html.match(/class="job-card"/g) ?? []).length;
@@ -74,7 +75,7 @@ test("homepage renders the focused account-free product and bespoke sharing meta
   assert.match(html, /https:\/\/timley\.dev\/og\.png/);
   assert.match(html, /<link rel="canonical" href="https:\/\/timley\.dev"\/>/);
   assert.match(html, /<meta property="og:url" content="https:\/\/timley\.dev"\/>/);
-  assert.match(html, /<meta name="theme-color" content="#080808"\/>/);
+  assert.match(html, /<meta name="theme-color" content="#ffffff"\/>/);
   assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"\/>/);
   assert.match(html, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png" sizes="180x180"\/>/);
   const homeJsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1] ?? "null");
@@ -95,7 +96,7 @@ test("homepage renders the focused account-free product and bespoke sharing meta
   assert.match(css, /\.company-rail-track\s*\{[^}]*animation:\s*company-logo-loop 80s linear infinite/s);
   assert.match(css, /\.company-rail-track\.is-paused\s*\{[^}]*animation-play-state:\s*paused/s);
   assert.doesNotMatch(css, /company-rail-window:hover/);
-  for (const color of ["#67d391", "#add66f", "#e4bd56", "#ed8b5a", "#f27d7d"]) {
+  for (const color of ["#05704a", "#41720b", "#825900", "#9b460a", "#ae3037"]) {
     assert.match(css, new RegExp(`--recency-color:\\s*${color}`));
   }
   assert.match(html, /https:\/\/favicon\.vemetric\.com\//);
@@ -165,6 +166,17 @@ test("jobs HTML contains one 36-job server page and stays below the payload ceil
   assert.ok(brotliBytes < 150 * 1024, `Brotli payload is ${brotliBytes} bytes`);
 
   t.diagnostic(`jobs payload: ${rawBytes} B raw · ${gzipBytes} B gzip · ${brotliBytes} B Brotli`);
+});
+
+test("term searches survive navigation, sharing, removals and RSS links", async () => {
+  const html = await htmlFor("/jobs?q=design&term=summer-2027");
+  assert.match(html, /name="term"/);
+  assert.match(html, /Summer 2027/);
+  assert.match(html, /href="\/jobs\?q=design&amp;term=summer-2027&amp;level=internship"/);
+  assert.match(html, /href="\/jobs\?q=design" aria-label="Remove summer 2027 filter"/);
+  assert.match(html, /Save search/);
+  assert.match(html, /Share search/);
+  assert.match(html, /href="\/alerts\?search=1&amp;q=design&amp;term=summer-2027"/);
 });
 
 test("the New in 24 h toggle server-renders, keeps other filters, and badges new listings", async () => {
@@ -549,7 +561,7 @@ test("discovery and application tools are linked, canonical and crawlable", asyn
 });
 
 test("a filtered job search keeps the same filters for alerts and drops unrelated URL parameters", async () => {
-  const query = "level=internship&q=systems&remote=true&unrestricted=true";
+  const query = "level=internship&q=systems&term=summer-2027&remote=true&unrestricted=true";
   const escaped = query.replaceAll("&", "&amp;");
   const jobs = await htmlFor("/jobs?" + query);
   assert.ok(jobs.includes(`href="/alerts?search=1&amp;${escaped}"`));

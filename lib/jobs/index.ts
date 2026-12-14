@@ -220,6 +220,7 @@ export type JobFilters = {
   unrestricted: boolean;
   /** Only listings Timley first found in the last 24 hours. */
   fresh: boolean;
+  term: string;
   source: string;
 };
 
@@ -234,6 +235,7 @@ export const DEFAULT_FILTERS: Readonly<JobFilters> = Object.freeze({
   sponsorship: false,
   unrestricted: false,
   fresh: false,
+  term: "",
   source: "",
 });
 
@@ -947,6 +949,7 @@ export function parseFilters(input: FilterInput = undefined): JobFilters {
     ? requestedNiche
     : "all";
   const sourceValue = inputValue(input, "source");
+  const term = cleanText(inputValue(input, "term"), 30).toLowerCase();
 
   return {
     q,
@@ -958,6 +961,7 @@ export function parseFilters(input: FilterInput = undefined): JobFilters {
     remote: inputBoolean(inputValue(input, "remote")),
     sponsorship: inputBoolean(inputValue(input, "sponsorship")),
     unrestricted: inputBoolean(inputValue(input, "unrestricted")),
+    term: /^(spring|summer|fall|winter)-20\d\d$/.test(term) ? term : "",
     fresh: inputBoolean(inputValue(input, "fresh")),
     source: isSourceId(sourceValue) ? sourceValue : "",
   };
@@ -972,6 +976,7 @@ export function serializeFilters(filtersInput: FilterInput = undefined): string 
   if (filters.company) params.set("company", filters.company);
   if (filters.major !== "all") params.set("major", filters.major);
   if (filters.niche !== "all") params.set("niche", filters.niche);
+  if (filters.term) params.set("term", filters.term);
   if (filters.location) params.set("location", filters.location);
   if (filters.remote) params.set("remote", "true");
   if (filters.sponsorship) params.set("sponsorship", "true");
@@ -1679,7 +1684,41 @@ export function isPossiblyClosed(job: CanonicalJob, now: string | Date): boolean
     reference - posted >= STALE_LISTING_DAYS * DAY_MS;
 }
 
+// Keep the season next to its year. A graduation year elsewhere in a title
+// is not evidence that the internship starts then.
+function titleTerms(title: string): string[] {
+  const terms: string[] = [];
+  const pattern = /\b(?:(spring|summer|fall|autumn|winter)[ ,/-]*(?:20|['’])(\d{2})|20(\d{2})[ ,/-]*(spring|summer|fall|autumn|winter))\b/gi;
+  for (const match of title.matchAll(pattern)) {
+    const season = (match[1] ?? match[4]).toLowerCase().replace("autumn", "fall");
+    terms.push(season + "-20" + (match[2] ?? match[3]));
+  }
+  // Some employers put the program year before the role, as in
+  // "2027 Engineering Summer Internship". Skip ambiguous graduation dates.
+  if (!terms.length && !/\b(?:graduat\w*|class of)\b/i.test(title)) {
+    const program = title.match(/^\s*(20\d{2})\b[^0-9]*?\b(spring|summer|fall|autumn|winter)\b/i);
+    if (program) terms.push(program[2].toLowerCase().replace("autumn", "fall") + "-" + program[1]);
+  }
+  return terms;
+}
+
+/** Only suggest terms actually mentioned in public listings. */
+export function getJobTerms(snapshot: DemoSnapshot): string[] {
+  const terms = new Set<string>();
+  for (const job of snapshot.jobs) {
+    if (!job.active || job.firstSeenAt > snapshot.asOf || !isPubliclyEligible(job)) continue;
+    for (const term of titleTerms(job.title)) terms.add(term);
+  }
+  const order = ["winter", "spring", "summer", "fall"];
+  function rank(term: string) {
+    const [season, year] = term.split("-");
+    return Number(year) * 4 + order.indexOf(season);
+  }
+  return [...terms].sort((a, b) => rank(a) - rank(b));
+}
+
 function matchesFilters(job: CanonicalJob, filters: JobFilters, evaluatedAt: string): boolean {
+  if (filters.term && !titleTerms(job.title).includes(filters.term)) return false;
   if (filters.fresh && (!isNewListing(job, evaluatedAt) || isPossiblyClosed(job, evaluatedAt))) return false;
   if (
     filters.company &&

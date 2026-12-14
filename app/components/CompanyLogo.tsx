@@ -23,7 +23,7 @@ export function CompanyLogo({
 }: CompanyLogoProps) {
   const domain = suppliedDomain?.trim().toLowerCase() || companyDomain(company);
   const src = domain ? logoUrl(domain) : null;
-  const [failed, setFailed] = useState(() => !src);
+  const [loaded, setLoaded] = useState("");
 
   return (
     <span
@@ -31,9 +31,12 @@ export function CompanyLogo({
       aria-hidden="true"
       data-company-domain={domain || undefined}
     >
-      {src && !failed ? (
+      <span className="logo-initials" data-color={company.charCodeAt(0) % 5}>
+        {company.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join("").toUpperCase()}
+      </span>
+      {src ? (
         <Image
-          className="company-logo-image"
+          className={loaded === src ? "company-logo-image is-loaded" : "company-logo-image"}
           src={src}
           alt=""
           width={128}
@@ -44,12 +47,12 @@ export function CompanyLogo({
           unoptimized
           decoding="async"
           referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
+          onLoad={() => setLoaded(src)}
           ref={(image) => {
-            if (image?.complete && !image.naturalWidth) setFailed(true);
+            if (image?.complete && image.naturalWidth) setLoaded(src);
           }}
         />
-      ) : <span className="logo-initials">{company.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join("").toUpperCase()}</span>}
+      ) : null}
     </span>
   );
 }

@@ -1,14 +1,16 @@
+import { Icon } from "./Icon";
+
 type SiteHeaderProps = {
   active?: "home" | "jobs" | "saved" | "autofill" | "alerts";
 };
 
 export function SiteHeader({ active }: SiteHeaderProps) {
   const links = [
-    { href: "/", label: "Latest", id: "home" },
-    { href: "/jobs", label: "All jobs", id: "jobs" },
-    { href: "/saved", label: "Saved", id: "saved" },
-    { href: "/autofill", label: "Autofill", id: "autofill" },
-    { href: "/alerts", label: "Job alerts", id: "alerts" },
+    { href: "/", label: "Home", id: "home", icon: "home" },
+    { href: "/jobs", label: "All jobs", id: "jobs", icon: "briefcase" },
+    { href: "/saved", label: "Saved", id: "saved", icon: "bookmark" },
+    { href: "/autofill", label: "Autofill", id: "autofill", icon: "sparkle" },
+    { href: "/alerts", label: "Job alerts", id: "alerts", icon: "bell" },
   ] as const;
 
   return (
@@ -24,7 +26,7 @@ export function SiteHeader({ active }: SiteHeaderProps) {
             aria-current={active === link.id ? "page" : undefined}
             key={link.href}
           >
-            {link.label}
+            <Icon name={link.icon} />{link.label}
           </a>
         ))}
       </nav>

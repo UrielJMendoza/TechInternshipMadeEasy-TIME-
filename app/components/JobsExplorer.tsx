@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from "react";
+import { SaveSearch } from "./SavedSearches";
+import { ShareLink } from "./ShareLink";
 import { JobCard } from "./JobCard";
 import type { JobCardData, JobFilters } from "./job-types";
 
@@ -10,6 +12,7 @@ type JobsExplorerProps = {
   initialFilters: JobFilters;
   initialQuery: string;
   total: number;
+  termOptions: string[];
   majorOptions: Array<{
     id: JobFilters["major"];
     label: string;
@@ -53,6 +56,7 @@ export function JobsExplorer({
   initialQuery,
   total,
   majorOptions,
+  termOptions,
 }: JobsExplorerProps) {
   const [jobs, setJobs] = useState(initialJobs);
   const [cursor, setCursor] = useState<string | null>(initialCursor);
@@ -60,7 +64,6 @@ export function JobsExplorer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [paginationStatus, setPaginationStatus] = useState("");
-  const [shareStatus, setShareStatus] = useState("");
   const [major, setMajor] = useState<JobFilters["major"]>(initialFilters.major);
   const [niche, setNiche] = useState(initialFilters.niche);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -112,6 +115,7 @@ export function JobsExplorer({
     return [{key,label,href:params.size ? `/jobs?${params}` : "/jobs"}];
   });
   const activeAdvancedFilterCount = [
+    Boolean(initialFilters.term),
     Boolean(initialFilters.location),
     initialFilters.major !== "all",
     initialFilters.niche !== "all",
@@ -124,6 +128,7 @@ export function JobsExplorer({
   const hasActiveFilters = Boolean(
     initialFilters.q ||
     initialFilters.company ||
+    initialFilters.term ||
     initialFilters.location ||
     initialFilters.remote ||
     initialFilters.sponsorship ||
@@ -207,27 +212,6 @@ export function JobsExplorer({
       setError("We couldn’t load the next page. Your current results are still here. Please try again.");
     } finally {
       setLoading(false);
-    }
-  }
-
-  async function copySearch() {
-    const url = window.location.href;
-    try {
-      await navigator.clipboard.writeText(url);
-      setShareStatus("Link copied");
-      window.setTimeout(() => setShareStatus(""), 8000);
-    } catch {
-      const temporary = document.createElement("textarea");
-      temporary.value = url;
-      temporary.setAttribute("readonly", "");
-      temporary.style.position = "fixed";
-      temporary.style.opacity = "0";
-      document.body.appendChild(temporary);
-      temporary.select();
-      const copied = document.execCommand("copy");
-      temporary.remove();
-      setShareStatus(copied ? "Link copied" : "Copy the address from your browser");
-      if (copied) window.setTimeout(() => setShareStatus(""), 8000);
     }
   }
 
@@ -319,6 +303,15 @@ export function JobsExplorer({
                 ))}
               </select>
             </label>
+            <label className="filter-field term-field">
+              <span className="field-label">Term in title</span>
+              <select name="term" defaultValue={initialFilters.term}>
+                <option value="">Any term</option>
+                {[...new Set([...termOptions, initialFilters.term])].filter(Boolean).map(term =>
+                  <option key={term} value={term}>{term.charAt(0).toUpperCase() + term.slice(1).replace("-", " ")}</option>
+                )}
+              </select>
+            </label>
             <label className="remote-toggle">
               <input type="checkbox" name="remote" value="true" defaultChecked={initialFilters.remote} />
               <span aria-hidden="true" />
@@ -368,8 +361,8 @@ export function JobsExplorer({
           </div>
           <div className="results-tools">
             <a className="text-link" href={initialQuery ? `/alerts?search=1&${initialQuery}` : "/alerts"}>Get job alerts</a>
-            <button type="button" onClick={copySearch}>Copy search link</button>
-            <span className="share-status" role="status">{shareStatus}</span>
+            <ShareLink path={returnPath} title="Jobs on Timley" campaign="search" label="Share search" />
+            {initialQuery && <SaveSearch query={initialQuery} />}
           </div>
         </div>
 

@@ -50,5 +50,6 @@ export type JobFilters = {
   sponsorship: boolean;
   unrestricted: boolean;
   fresh: boolean;
+  term: string;
   source: string;
 };

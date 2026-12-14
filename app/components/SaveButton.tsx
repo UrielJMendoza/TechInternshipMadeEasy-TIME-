@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { Icon } from "./Icon";
 import type { JobCardData } from "./job-types";
 
 const STORAGE_KEY = "timley:saved-jobs:v1";
@@ -148,6 +149,7 @@ export function SaveButton({ job }: SaveButtonProps) {
       aria-pressed={saved}
       onClick={toggleSaved}
     >
+      <Icon name="bookmark" />
       <span>{saved ? "Saved" : "Save"}</span>
     </button>
     {storageError ? <span className="storage-error" role="status">{storageError}</span> : null}

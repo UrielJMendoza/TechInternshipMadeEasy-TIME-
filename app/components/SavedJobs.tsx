@@ -2,9 +2,10 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { JobCardData } from "./job-types";
+import { SavedSearches } from "./SavedSearches";
 import { JobCard } from "./JobCard";
 import { readSavedJobs, writeSavedJobs, useSavedJobs } from "./SaveButton";
-import { SavedWorkflow, STATUS_OPTIONS, useWorkflows, workflowFor, type SavedJobStatus } from "./SavedWorkflow";
+import { FollowUps, SavedWorkflow, STATUS_OPTIONS, useWorkflows, workflowFor, type SavedJobStatus } from "./SavedWorkflow";
 
 const subscribeToHydration = () => () => {};
 const getClientHydrationSnapshot = () => true;
@@ -59,17 +60,30 @@ export function SavedJobs() {
     return () => { controller.abort(); clearTimeout(timer); };
   }, [savedIds]);
 
+  // Saved cards only exist after local storage is available, so the browser
+  // may have already tried to jump to a follow-up before its target existed.
+  useEffect(() => {
+    if (!hydrated || !window.location.hash.startsWith("#listing-")) return;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hydrated]);
+
   if (!hydrated) {
     return <div className="saved-loading" aria-label="Loading saved jobs"><span /><span /><span /></div>;
   }
 
   if (jobs.length === 0) {
     return (
-      <div className="empty-state saved-empty">
-        <h2>No saved jobs.</h2>
-        <p>Save a job and it will stay on this device.</p>
-        <a className="text-link" href="/jobs">Browse jobs</a>
-      </div>
+      <>
+        <SavedSearches />
+        <div className="empty-state saved-empty">
+          <h2>Start your application tracker</h2>
+          <p>Bookmark a role, track interviews and add a follow-up to your calendar.</p>
+          <a className="text-link" href="/jobs">Browse jobs</a>
+        </div>
+      </>
     );
   }
 
@@ -82,30 +96,43 @@ export function SavedJobs() {
   const visible = stage === "all" ? jobs : byStatus.get(stage) ?? [];
 
   return (
-    <section className="saved-results" aria-labelledby="saved-count">
-      <div className="saved-count-row">
-        <h2 id="saved-count">{jobs.length} saved {jobs.length === 1 ? "job" : "jobs"}</h2>
-        <span>Stored only in this browser</span>
+    <>
+      <div className="shortcuts">
+        <FollowUps onOpenJob={() => setStage("all")} />
+        <SavedSearches />
       </div>
-      <div role="group" aria-label="Filter by application status" className="stage-tabs">
-        <button type="button" aria-pressed={stage === "all"} onClick={() => setStage("all")}>All <span>{jobs.length}</span></button>
-        {STATUS_OPTIONS.map(({ value, label }) => (
-          <button key={value} type="button" aria-pressed={stage === value} onClick={() => setStage(value)}>
-            {label} <span>{byStatus.get(value)?.length ?? 0}</span>
-          </button>
-        ))}
-      </div>
-      {!visible.length && <p role="status">No jobs in this stage. <button type="button" className="text-link" onClick={() => setStage("all")}>Show all jobs</button></p>}
-      {refreshMessage ? <p className="saved-refresh-note" role="status">{refreshMessage}</p> : null}
-      <div className="job-list">
-        {visible.map((job) => (
-          <div className="saved-job-entry" key={job.id}>
-            {unavailable.includes(job.id) ? <p className="saved-availability">No longer in the current feed. Check the employer page for availability.</p> : null}
-            <JobCard job={job} liveRecency returnTo="/saved" />
-            <SavedWorkflow legacyIds={job.legacyIds} jobId={job.id} jobTitle={`${job.title} at ${job.company}`} />
-          </div>
-        ))}
-      </div>
-    </section>
+      <section className="saved-results" aria-labelledby="saved-count">
+        <div className="saved-count-row">
+          <h2 id="saved-count">{jobs.length} saved {jobs.length === 1 ? "job" : "jobs"}</h2>
+          <span>Stored only in this browser</span>
+        </div>
+        <select className="stage-picker" aria-label="Filter by application status" value={stage}
+          onChange={event => setStage(event.target.value as SavedJobStatus | "all")}>
+          <option value="all">All stages ({jobs.length})</option>
+          {STATUS_OPTIONS.map(({ value, label }) => (
+            <option key={value} value={value}>{label} ({byStatus.get(value)?.length ?? 0})</option>
+          ))}
+        </select>
+        <div role="group" aria-label="Filter by application status" className="stage-tabs">
+          <button type="button" aria-pressed={stage === "all"} onClick={() => setStage("all")}>All <span>{jobs.length}</span></button>
+          {STATUS_OPTIONS.map(({ value, label }) => (
+            <button key={value} type="button" aria-pressed={stage === value} onClick={() => setStage(value)}>
+              {label} <span>{byStatus.get(value)?.length ?? 0}</span>
+            </button>
+          ))}
+        </div>
+        {!visible.length && <p role="status">No jobs in this stage. <button type="button" className="text-link" onClick={() => setStage("all")}>Show all jobs</button></p>}
+        {refreshMessage ? <p className="saved-refresh-note" role="status">{refreshMessage}</p> : null}
+        <div className="job-list">
+          {visible.map((job) => (
+            <div className="saved-job-entry" key={job.id}>
+              {unavailable.includes(job.id) ? <p className="saved-availability">No longer in the current feed. Check the employer page for availability.</p> : null}
+              <JobCard job={job} liveRecency returnTo="/saved" />
+              <SavedWorkflow legacyIds={job.legacyIds} jobId={job.id} jobTitle={`${job.title} at ${job.company}`} />
+            </div>
+          ))}
+        </div>
+      </section>
+    </>
   );
 }

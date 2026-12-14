@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
+import { calendarEvent, isDay, localDay } from "../lib/follow-up.ts";
 
 // The repository intentionally has no TS test-loader dependency. Node's built-in
 // type stripper lets this test exercise the exact TypeScript production module
@@ -34,6 +35,7 @@ const {
   findCompanyPage,
   findStatePage,
   getFeedStats,
+  getJobTerms,
   getFreshness,
   getCategoryPages,
   getCompanyPages,
@@ -346,6 +348,7 @@ test("filters parse defensively and serialize to one canonical copied URL", () =
     sponsorship: true,
     unrestricted: true,
     fresh: true,
+    term: "",
     source: "lever",
   });
   assert.equal(
@@ -359,9 +362,31 @@ test("filters parse defensively and serialize to one canonical copied URL", () =
 
   assert.deepEqual(
     parseFilters({ level: "not-a-level", major: "invalid", niche: "finance", source: "unknown", remote: "false" }),
-    { q: "", company: "", level: "all", major: "all", niche: "all", location: "", remote: false, sponsorship: false, unrestricted: false, fresh: false, source: "" },
+    { q: "", company: "", level: "all", major: "all", niche: "all", location: "", remote: false, sponsorship: false, unrestricted: false, fresh: false, term: "", source: "" },
   );
   assert.equal(parseFilters({ major: "business", niche: "security" }).niche, "all");
+});
+
+test("academic terms come from titles and combine with search, pagination and alerts", () => {
+  const jobs = deduplicateJobs([
+    "Summer 2027 Data Intern", "Data Intern, 2027 Summer", "Data Intern (Summer ’27)",
+    "Autumn 2027 Data Intern", "Summer Data Intern, graduating in 2027", "Summer 2026 Data Intern",
+    "2027 Data Summer Internship", "2027 Graduates Data Summer Internship",
+  ].map((title, i) => rawRecord({
+    title, sourceRecordId: "greenhouse:term-" + i, requisitionId: "TERM-" + i,
+    applicationUrl: "https://example.com/jobs/term-" + i,
+  })), { now: NOW });
+  const snapshot = { asOf: NOW, rawRecords: [], jobs };
+  assert.deepEqual(getJobTerms(snapshot), ["summer-2026", "summer-2027", "fall-2027"]);
+  assert.equal(parseFilters({ term: "summer-no" }).term, "");
+  const search = parseFilters({ q: "data", term: "Summer-2027", location: "Denver" });
+  assert.equal(buildJobsUrl(search), "/jobs?q=data&term=summer-2027&location=Denver");
+  assert.equal(getNewestFoundJobs(search, { snapshot, now: NOW }).items.length, 4);
+  const page = queryJobs(search, { snapshot, now: NOW, limit: 2 });
+  assert.equal(page.total, 4);
+  assert.ok(page.nextCursor);
+  assert.throws(() => queryJobs({ ...search, term: "fall-2027" },
+    { snapshot, now: NOW, cursor: page.nextCursor }), InvalidCursorError);
 });
 
 test("the 24-hour filter and New badge use Timley's first-seen time at the page's clock", () => {
@@ -894,4 +919,24 @@ test("stats, details, and homepage newest jobs share the same snapshot semantics
       (source) => source.lastSuccessfulUpdateAt === fallbackCapturedAt,
     ),
   );
+});
+
+test("follow-up dates are local days and reject impossible or corrupt values", () => {
+  assert.equal(localDay(new Date(2028, 1, 29, 23, 59)), "2028-02-29");
+  assert.ok(isDay("2028-02-29"));
+  for (const day of ["2027-02-29", "2027-03-00", "2027-13-10", "2027-04-21Z", null, {}]) {
+    assert.equal(isDay(day), false);
+    assert.throws(() => calendarEvent("a", "b", day), RangeError);
+  }
+});
+
+test("calendar exports preserve the chosen day, escape text and fold UTF-8 lines", () => {
+  const ics = calendarEvent("job_12", "R&D, LLC; 東京".repeat(7) + "\r\nURL:example", "2027-06-13", new Date("2026-12-11T12:30:06.123Z"));
+  assert.ok(ics.endsWith("END:VCALENDAR\r\n"));
+  assert.ok(ics.split("\r\n").every(line => Buffer.byteLength(line) <= 75));
+  const unfolded = ics.replaceAll("\r\n ", "");
+  assert.ok(unfolded.includes("DTSTAMP:20261211T123006Z\r\nDTSTART;VALUE=DATE:20270613"));
+  assert.ok(unfolded.includes("R&D\\, LLC\\; 東京"));
+  assert.equal(unfolded.match(/\r\nURL:/g).length, 1);
+  assert.ok(unfolded.includes("URL:https://timley.dev/jobs/job_12"));
 });

@@ -1,0 +1,22 @@
+const paths = {
+  search: "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5",
+  pin: "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+  bookmark: "M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z",
+  briefcase: "M3 7h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1ZM9 7V4h6v3M2 12q10 4 20 0M12 13v2",
+  sparkle: "M10 4q1 9 8 9-7 0-8 9-1-9-8-9 7 0 8-9ZM19 2v6M16 5h6M19 18v4M17 20h4",
+  bell: "M5 9a7 7 0 0 1 14 0c0 6 2 6 2 8H3c0-2 2-2 2-8ZM10 20q2 3 4 0",
+  cap: "m2 9 10-5 10 5-10 5L2 9ZM6 12v5q6 4 12 0v-5M22 9v7",
+  home: "M3 10 12 3l9 7v10H15v-7H9v7H3Z",
+  laptop: "M4 17V5h16v12M2 17h20l-1 2H3Z",
+  arrow: "M4 12h16m-7-7 7 7-7 7",
+  outbound: "M5 19 19 5M6 5h13v13",
+  calendar: "M3 5h18v16H3V5ZM7 3v4m10-4v4M3 10h18m-14 5h2m4 0h2",
+  close: "M6 6l12 12M6 18 18 6",
+  check: "m4 12 5 5 11-11",
+  sun: "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
+};
+
+export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
+}

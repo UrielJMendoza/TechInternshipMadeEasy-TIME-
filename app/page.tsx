@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { Icon } from "@/app/components/Icon";
+import { FollowUps } from "@/app/components/SavedWorkflow";
+import { SavedSearches } from "@/app/components/SavedSearches";
 import { JobCard } from "@/app/components/JobCard";
 import { JsonLd } from "@/app/components/JsonLd";
 import { PopularCompanyRail } from "@/app/components/PopularCompanyRail";
 import { SiteFooter } from "@/app/components/SiteFooter";
 import { SiteHeader } from "@/app/components/SiteHeader";
-import { getFeedStats, getNewThisWeek, getNewestPostedJobs, getPopularCompanies } from "@/lib/jobs";
+import { getJobTerms, getFeedStats, getNewThisWeek, getNewestPostedJobs, getPopularCompanies } from "@/lib/jobs";
 import { getPublicJobsSnapshot } from "@/lib/jobs/live";
 import { siteJsonLd } from "@/lib/seo/structured-data";
 import { pageMetadata, SITE_DESCRIPTION, SITE_TITLE } from "@/lib/site";
@@ -22,6 +25,9 @@ function count(value: number) {
 export default async function Home() {
   const snapshot = await getPublicJobsSnapshot();
   const stats = getFeedStats({ snapshot });
+  const year = new Date(snapshot.asOf).getUTCFullYear();
+  const summer = getJobTerms(snapshot).find(term => term.startsWith("summer-") &&
+    Number(term.slice(-4)) >= year + Number(new Date(snapshot.asOf).getUTCMonth() >= 8));
   const week = getNewThisWeek({ snapshot, perDay: 1 });
   const recentJobs = getNewestPostedJobs({ limit: 60, snapshot });
   const featuredCompanies = new Set<string>();
@@ -37,49 +43,53 @@ export default async function Home() {
       <JsonLd data={siteJsonLd()} />
       <SiteHeader active="home" />
 
-      <section className="home-intro" aria-labelledby="home-title">
-        <div className="home-intro-copy">
-          <div className="home-counts">
-            <a href="/jobs">{count(stats.activeJobs)} listings</a>
-            <a href="/internships/new">{count(week.total)} new this week <span aria-hidden="true">↗</span></a>
-          </div>
-          <h1 id="home-title">Internships and <span className="role-name">new-grad jobs,</span> <span>newest first.</span></h1>
-          <p>Find your next role, <a href="/autofill">autofill applications</a> and track your progress. No account needed.</p>
+      <section className="campus" aria-labelledby="home-title">
+        <div className="home-intro">
+          <a className="home-counts" href={week.total ? "/internships/new" : "/jobs"}>
+            {week.total ? count(week.total) + " new this week" : "Browse student jobs"} <Icon name="arrow" size={15} />
+          </a>
+          <h1 id="home-title">Internships &amp;<br /><span>new-grad jobs.</span></h1>
+          <p>Search <strong>{count(stats.activeJobs)} roles</strong>, <a href="/autofill">autofill applications</a> and track them for free.</p>
           <form className="home-search" action="/jobs" method="get" role="search">
-            <label className="sr-only" htmlFor="home-job-search">Search internships and new-grad jobs</label>
-            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 5 5" />
-            </svg>
-            <input
-              id="home-job-search"
-              name="q"
-              type="search"
-              placeholder="Search title, company, location, or keyword"
-              autoComplete="off"
-            />
+            <label>
+              <Icon name="search" size={21} />
+              <span className="sr-only">Search by title, company or keyword</span>
+              <input id="home-job-search" name="q" type="search" placeholder="Job title or company" autoComplete="off" />
+            </label>
+            <label>
+              <Icon name="pin" size={21} />
+              <span className="sr-only">Location</span>
+              <input name="location" placeholder="City or state" autoComplete="address-level2" />
+            </label>
             <button type="submit">Search jobs</button>
           </form>
           <nav className="home-shortcuts" aria-label="Popular searches">
-            <a href="/jobs">Browse all jobs</a>
-            <a href="/jobs?level=internship">Internships</a>
-            <a href="/jobs?level=new-grad">New grad</a>
-            <a href="/jobs?remote=true">Remote</a>
-            <a href="/internships">By field or state</a>
+            {summer ?
+              <a href={`/jobs?term=${summer}`}><Icon name="sun" />Summer {summer.slice(-4)}</a>
+              : <a href="/jobs?level=internship"><Icon name="briefcase" />Internships</a>}
+            <a href="/jobs?remote=true"><Icon name="laptop" />Remote</a>
+            <a href="/jobs?level=new-grad"><Icon name="cap" />New grad</a>
+            <a href="/internships">By field or state <Icon name="arrow" size={15} /></a>
           </nav>
         </div>
       </section>
 
-      <PopularCompanyRail companies={popularCompanies} />
+      <div className="content-shell shortcuts">
+        <FollowUps compact />
+        <SavedSearches compact />
+      </div>
 
       <section className="feed-preview" aria-labelledby="newest-listings-title">
         <div className="section-heading">
           <h2 id="newest-listings-title">Newest listings</h2>
-          <a href="/jobs">View all {count(stats.activeJobs)}</a>
+          <a href="/jobs">Browse all jobs <Icon name="arrow" /></a>
         </div>
         <div className="job-list">
           {newestJobs.map((job) => <JobCard job={job} key={job.id} returnTo="/" />)}
         </div>
       </section>
+
+      <PopularCompanyRail companies={popularCompanies} />
 
       <div className="content-shell home-next">
         <div>

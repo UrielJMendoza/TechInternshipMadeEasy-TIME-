@@ -5,7 +5,7 @@ import { JsonLd } from "@/app/components/JsonLd";
 import { ShareLink } from "@/app/components/ShareLink";
 import { SiteFooter } from "@/app/components/SiteFooter";
 import { SiteHeader } from "@/app/components/SiteHeader";
-import { findStatePage, JOB_MAJOR_OPTIONS, parseFilters, queryJobs, serializeFilters } from "@/lib/jobs";
+import { findStatePage, getJobTerms, JOB_MAJOR_OPTIONS, parseFilters, queryJobs, serializeFilters } from "@/lib/jobs";
 import { getPublicJobsSnapshot } from "@/lib/jobs/live";
 import { breadcrumbJsonLd } from "@/lib/seo/structured-data";
 import { pageMetadata } from "@/lib/site";
@@ -60,6 +60,7 @@ export default async function StatePage({ params }: StatePageProps) {
           key={serializeFilters(filters)}
           initialJobs={page.items}
           initialCursor={page.nextCursor}
+          termOptions={getJobTerms(snapshot)}
           initialFilters={filters}
           initialQuery={serializeFilters(filters)}
           total={page.total}

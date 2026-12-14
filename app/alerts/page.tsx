@@ -49,7 +49,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
             {search ? (
               <>
                 <p>{Array.from(new URLSearchParams(search), ([key, value]) =>
-                  toggles[key] ?? (["major", "level", "niche"].includes(key) ? value.replaceAll("-", " ") : value)).join(" · ")}</p>
+                  toggles[key] ?? (["major", "level", "niche", "term"].includes(key) ? value.replaceAll("-", " ") : value)).join(" · ")}</p>
                 <a className="text-link" href={`/jobs?${search}`}>View or change search</a>
               </>
             ) : (

@@ -1,6 +1,7 @@
 "use client";
 
 import type { JobCardData } from "./job-types";
+import { Icon } from "./Icon";
 import { CompanyLogo } from "./CompanyLogo";
 import { FoundTime, Recency } from "./Recency";
 import { SaveButton } from "./SaveButton";
@@ -46,7 +47,7 @@ export function JobCard({ job, liveRecency = false, returnTo = "/jobs" }: JobCar
         {job.possiblyClosed ? <span className="job-title-note stale-note">Posted 60+ days ago, may be closed</span> : null}
         <p className="job-company">
           <span>{job.company}</span>
-          <span aria-hidden="true">/</span>
+          <span aria-hidden="true">·</span>
           <span>{job.location}</span>
         </p>
       </div>
@@ -73,7 +74,7 @@ export function JobCard({ job, liveRecency = false, returnTo = "/jobs" }: JobCar
           rel="noopener noreferrer"
           aria-label={`Apply for ${job.title} at ${job.company} on the employer website (opens in a new tab)`}
         >
-          Apply
+          Apply <Icon name="outbound" size={16} />
         </a>
       </div>
     </article>

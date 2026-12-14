@@ -367,6 +367,7 @@ export function JobsExplorer({
             <p>{number(totalCount)} matching opportunities</p>
           </div>
           <div className="results-tools">
+            <a className="text-link" href={initialQuery ? `/alerts?search=1&${initialQuery}` : "/alerts"}>Get job alerts</a>
             <button type="button" onClick={copySearch}>Copy search link</button>
             <span className="share-status" role="status">{shareStatus}</span>
           </div>

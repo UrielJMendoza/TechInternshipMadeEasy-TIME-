@@ -212,3 +212,75 @@ test("analytics loads only from this origin, which the page CSP already allows",
   assert.match(policy, /script-src 'self'/);
   assert.match(policy, /connect-src 'self'/);
 });
+
+test("autofill accepts only short profile strings and never exports saved notes", async () => {
+  const { parseProfile, withFullName } = await import("../extension/profile.js");
+  const profile = parseProfile(JSON.stringify({
+    first: " Ren ", last: "Lee", note: "Private", status: "applied",
+    email: {}, school: "a".repeat(400), phone: null, github: "  ", full: "override",
+  }));
+  assert.deepEqual(profile, { first: "Ren", last: "Lee", school: "a".repeat(300) });
+  assert.equal(withFullName(profile).full, "Ren Lee");
+  assert.equal(withFullName({ first: "Ren" }).full, undefined);
+  for (const raw of ["", null, "null", "[]", "bad"]) assert.deepEqual(parseProfile(raw), {});
+});
+
+test("the downloadable extension contains the reviewed scripts and has no background or broad browsing permissions", async () => {
+  const { unzipSync } = await import("fflate");
+  const files = unzipSync(await readFile(new URL("../public/timley-autofill.zip", import.meta.url)));
+  assert.deepEqual(Object.keys(files).sort(), ["favicon.png", "fields.js", "manifest.json", "popup.css", "popup.html", "popup.js", "profile.js"]);
+  for (const [name, bytes] of Object.entries(files)) {
+    if (name === "favicon.png") continue;
+    assert.deepEqual(Buffer.from(bytes), await readFile(new URL("../extension/" + name, import.meta.url)));
+  }
+  const manifest = JSON.parse(Buffer.from(files["manifest.json"]).toString());
+  assert.deepEqual(manifest.permissions, ["activeTab", "scripting"]);
+  assert.deepEqual(manifest.host_permissions, ["https://timley.dev/*"]);
+  assert.equal(manifest.background, undefined);
+  assert.equal(manifest.content_scripts, undefined);
+});
+
+test("extension scans without values, respects edits and opt-outs, and skips sensitive fields", async () => {
+  const { applicationFields } = await import("../extension/fields.js");
+  const { runInNewContext } = await import("node:vm");
+  class Input {
+    type = "text";
+    events = [];
+    constructor(name, label = "", overrides = {}) {
+      this.name = name;
+      this.label = label;
+      this.value = "";
+      Object.assign(this, overrides);
+    }
+    get value() { return this.current; }
+    set value(next) { this.current = next; }
+    getAttribute(name) { return name === "aria-label" ? this.label : ""; }
+    getBoundingClientRect() { return { width: 100, height: 30, right: 120, bottom: 50 }; }
+    getClientRects() { return [this.getBoundingClientRect()]; }
+    matches() { return false; }
+    closest() { return null; }
+    checkVisibility() { return true; }
+    dispatchEvent(event) { this.events.push(event.type); }
+  }
+  const fields = [
+    new Input("first_name"), new Input("lastName"), new Input("q1", "LinkedIn Profile URL"),
+    new Input("email", "Email address", { type: "email" }), new Input("phone", "Phone", { value: "existing" }),
+    new Input("name", "Emergency contact name"), new Input("school", "", { checkVisibility: () => false }),
+    new Input("country", "Do you need sponsorship?"), new Input("city", "", { type: "password" }),
+    new Input("year", "", { type: "checkbox" }), new Input("major", "", { matches: () => true }),
+  ];
+  const scan = runInNewContext(`(${applicationFields})`, {
+    document: { querySelectorAll: () => fields, getElementById: () => null },
+    HTMLInputElement: Input, window: { scrollY: 0 }, Event,
+  });
+  assert.deepEqual([...scan()], ["first", "last", "linkedin", "email"]);
+  assert.ok(fields.every(field => field.events.length === 0));
+  fields[0].value = "user edit";
+  const filled = scan({ first: "Ren", last: "Bell", linkedin: "https://example.org/ren", phone: "555" });
+  assert.deepEqual([...filled], ["last", "linkedin"]);
+  assert.equal(fields[0].value, "user edit");
+  assert.deepEqual(fields[1].events, ["input", "change"]);
+  assert.equal(fields[3].value, "");
+  assert.equal(fields[4].value, "existing");
+  assert.ok(fields.slice(5).every(field => !field.value));
+});

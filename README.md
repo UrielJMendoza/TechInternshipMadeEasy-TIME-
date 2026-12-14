@@ -1,6 +1,6 @@
 # Timley
 
-An account-free internship and new-graduate job feed at [timley.dev](https://timley.dev). Visitors apply on employer websites. Saved jobs, application statuses and notes stay in the browser.
+An account-free internship and new-graduate job feed at [timley.dev](https://timley.dev). Visitors apply on employer websites. Saved jobs, application statuses, notes and the optional application profile stay in the browser.
 
 ## Architecture
 
@@ -12,6 +12,12 @@ An account-free internship and new-graduate job feed at [timley.dev](https://tim
 - Production builds bundle a fresh 90-day snapshot of the feed, and a scheduled deploy hook rebuilds after each import. The site only reads rows changed since then, within a per-sync budget, so Supabase egress stays far inside the free plan. See [operations](docs/operations.md#supabase-egress-and-quota-restrictions) for the one-time deploy hook setup.
 - `proxy.ts` issues a per-request CSP nonce for pages (not `middleware.ts`, which Vercel would build as a separate Edge function); `vercel.json` sets HSTS and related response headers. State-changing API routes reject cross-site requests and require a JSON body.
 - Pages publish canonical URLs, share cards, a web app manifest and escaped JSON-LD (`lib/seo/structured-data.ts`). `JobPosting` markup is emitted only when the page shows a verified employer description and an unambiguous US location; other listings get breadcrumbs only, so the site never publishes job markup that search-engine policies would reject.
+
+## Application autofill
+
+The profile editor at `/autofill` uses a separate local storage key. Individual copy buttons work without an extension. The desktop Chrome extension under `extension/` reads that key from an open Timley tab in the same window. The package runs only when opened, requests temporary active-tab access and persistent access only to `https://timley.dev/*`, and has no background script. It never clicks Submit. A destination can read a value immediately after it is filled.
+
+The build and dev scripts generate `public/timley-autofill.zip` from an explicit file list. To test a local package, run `node scripts/package-autofill.mjs`, unzip it and load the resulting folder as an unpacked extension. Save fictional details on the production profile page. Open a separate test HTTPS form, review the origin and fields, deselect a value and fill. Check that only selected empty inputs changed. Confirm that clearing the profile removes it from the next review. Managed browsers may prohibit unpacked extensions.
 
 ## Development and verification
 

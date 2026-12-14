@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { JobCardData } from "./job-types";
 import { JobCard } from "./JobCard";
 import { readSavedJobs, writeSavedJobs, useSavedJobs } from "./SaveButton";
-import { SavedWorkflow } from "./SavedWorkflow";
+import { SavedWorkflow, STATUS_OPTIONS, useWorkflows, workflowFor, type SavedJobStatus } from "./SavedWorkflow";
 
 const subscribeToHydration = () => () => {};
 const getClientHydrationSnapshot = () => true;
@@ -17,6 +17,8 @@ export function SavedJobs() {
     getServerHydrationSnapshot,
   );
   const jobs = useSavedJobs();
+  const [stage, setStage] = useState<SavedJobStatus | "all">("all");
+  const workflows = useWorkflows();
   const [unavailable, setUnavailable] = useState<string[]>([]);
   const [refreshMessage, setRefreshMessage] = useState("");
   const savedIds = jobs.map(job => job.id).sort().join(",");
@@ -71,15 +73,32 @@ export function SavedJobs() {
     );
   }
 
+  const byStatus = new Map<SavedJobStatus, JobCardData[]>();
+  for (const job of jobs) {
+    const { status } = workflowFor(workflows, job.id, job.legacyIds);
+    if (!byStatus.has(status)) byStatus.set(status, []);
+    byStatus.get(status)!.push(job);
+  }
+  const visible = stage === "all" ? jobs : byStatus.get(stage) ?? [];
+
   return (
     <section className="saved-results" aria-labelledby="saved-count">
       <div className="saved-count-row">
         <h2 id="saved-count">{jobs.length} saved {jobs.length === 1 ? "job" : "jobs"}</h2>
         <span>Stored only in this browser</span>
       </div>
+      <div role="group" aria-label="Filter by application status" className="stage-tabs">
+        <button type="button" aria-pressed={stage === "all"} onClick={() => setStage("all")}>All <span>{jobs.length}</span></button>
+        {STATUS_OPTIONS.map(({ value, label }) => (
+          <button key={value} type="button" aria-pressed={stage === value} onClick={() => setStage(value)}>
+            {label} <span>{byStatus.get(value)?.length ?? 0}</span>
+          </button>
+        ))}
+      </div>
+      {!visible.length && <p role="status">No jobs in this stage. <button type="button" className="text-link" onClick={() => setStage("all")}>Show all jobs</button></p>}
       {refreshMessage ? <p className="saved-refresh-note" role="status">{refreshMessage}</p> : null}
       <div className="job-list">
-        {jobs.map((job) => (
+        {visible.map((job) => (
           <div className="saved-job-entry" key={job.id}>
             {unavailable.includes(job.id) ? <p className="saved-availability">No longer in the current feed. Check the employer page for availability.</p> : null}
             <JobCard job={job} liveRecency returnTo="/saved" />

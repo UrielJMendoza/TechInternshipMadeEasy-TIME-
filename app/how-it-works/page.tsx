@@ -98,7 +98,9 @@ export default function HowItWorksPage() {
               If the live data service is unavailable, Timley keeps search usable
               with the last verified bundled snapshot and continues checking in
               the background. Saves, application statuses, and notes stay in this
-              browser. Timley does not collect résumés or application data.
+              browser. Your <a href="/autofill">autofill profile</a> also stays here.
+              The optional extension fills fields you select on the employer’s page.
+              The employer can read those values immediately. You review and submit the application.
             </p>
           </section>
         </div>

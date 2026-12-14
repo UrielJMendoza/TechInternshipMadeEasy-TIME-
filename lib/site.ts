@@ -5,7 +5,7 @@ export const SITE_URL = "https://timley.dev";
 export const SITE_NAME = "Timley";
 export const SITE_TITLE = "Timley | Internships and new-grad jobs";
 export const SITE_DESCRIPTION =
-  "Search internships and new-grad jobs by major, location, and work style. No account required.";
+  "Find internships and new-grad jobs by major, location and work style. Track applications, autofill forms and set up free alerts. No account required.";
 export const SITE_THEME_COLOR = "#080808";
 
 const SITE_IMAGE = { url: "/og.png", width: 1200, height: 630, alt: "Timley internships and new-grad job index" };
@@ -51,7 +51,7 @@ export function pageMetadata({
 }
 
 /** Pages whose share links are tagged, so shared visits can be told apart in analytics. */
-export type ShareCampaign = "job" | "company";
+export type ShareCampaign = "job" | "company" | "autofill" | "week" | "category" | "state";
 
 /**
  * Absolute link for a share button, tagged with UTM parameters. Canonical URLs

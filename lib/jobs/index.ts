@@ -1542,18 +1542,33 @@ function searchTermsMatch(query: string, fields: readonly string[]): boolean {
   });
 }
 
-function locationTermsMatch(query: string, location: string): boolean {
+// Keep state directory counts and search results on the same matching rule.
+// Prepare each unique location once instead of normalizing it for every state.
+const statePatterns = new Map(US_STATE_ALIASES.map(([name, code]) =>
+  [code as string, new RegExp(`(?:^| )${name}(?= |$)( [a-z]{2}(?= |$))?`, "g")] as const,
+));
+
+function locationStateMatcher(location: string) {
   const original = normalizeForSearch(location);
-  const available = normalizeForSearch(locationSearchText(location)).split(" ").filter(Boolean);
   const postalCodes = postalCodesInLocation(location);
-  return normalizeForSearch(query).split(" ").filter(Boolean).every((term) => {
-    const stateName = US_STATE_NAME_BY_ABBREVIATION.get(term);
-    if (stateName) {
-      // A state name directly followed by another state's code is a city ("Washington, DC").
-      const hasFullStateName = [...original.matchAll(new RegExp(`(?:^| )${stateName}(?= |$)( [a-z]{2}(?= |$))?`, "g"))]
-        .some((match) => !match[1] || match[1].trim() === term || !postalCodes.has(match[1].trim()));
-      return postalCodes.has(term) || hasFullStateName;
+  return (code: string) => {
+    if (postalCodes.has(code)) return true;
+    const name = US_STATE_NAME_BY_ABBREVIATION.get(code);
+    if (!name || !original.includes(name)) return false;
+    // A state name directly followed by another state's code is a city ("Washington, DC").
+    for (const match of original.matchAll(statePatterns.get(code)!)) {
+      if (!match[1] || !postalCodes.has(match[1].trim())) return true;
     }
+    return false;
+  };
+}
+
+function locationTermsMatch(query: string, location: string): boolean {
+  const matchesState = locationStateMatcher(location);
+  let available: string[] | undefined;
+  return normalizeForSearch(query).split(" ").filter(Boolean).every((term) => {
+    if (US_STATE_NAME_BY_ABBREVIATION.has(term)) return matchesState(term);
+    available ??= normalizeForSearch(locationSearchText(location)).split(" ").filter(Boolean);
     return available.some((word) => term.length <= 2 ? word === term : word.startsWith(term));
   });
 }
@@ -2171,12 +2186,16 @@ export function getStatePages(options: GetJobOptions = {}): StatePageEntry[] {
   const now = canonicalTimestamp(options.now ?? new Date(), "now");
   const snapshot = options.snapshot ?? resolveSnapshot(options.asOf, now);
   const jobs = snapshot.jobs.filter((job) => job.active && isPubliclyEligible(job));
+  const locations = new Map<string, ReturnType<typeof locationStateMatcher>>();
+  for (const { location } of jobs) {
+    if (!locations.has(location)) locations.set(location, locationStateMatcher(location));
+  }
   const states: StatePageEntry[] = [];
   for (const [name, code] of US_STATE_ALIASES) {
     let activeJobs = 0;
     let lastSeenAt: string | undefined;
     for (const job of jobs) {
-      if (!locationTermsMatch(code, job.location)) continue;
+      if (!locations.get(job.location)!(code)) continue;
       activeJobs += 1;
       const seenAt = job.evidenceCheckedAt ?? job.lastSeenAt;
       if (seenAt && (!lastSeenAt || seenAt > lastSeenAt)) lastSeenAt = seenAt;

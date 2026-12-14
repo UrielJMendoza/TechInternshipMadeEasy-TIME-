@@ -45,8 +45,11 @@ export function CompanyLogo({
           decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
+          ref={(image) => {
+            if (image?.complete && !image.naturalWidth) setFailed(true);
+          }}
         />
-      ) : null}
+      ) : <span className="logo-initials">{company.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join("").toUpperCase()}</span>}
     </span>
   );
 }

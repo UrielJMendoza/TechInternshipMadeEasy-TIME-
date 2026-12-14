@@ -2,22 +2,18 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
-import { calendarEvent, isDay, localDay } from "../lib/follow-up.ts";
 
 // The repository intentionally has no TS test-loader dependency. Node's built-in
 // type stripper lets this test exercise the exact TypeScript production module
 // instead of maintaining a JavaScript copy that could drift.
-const domainSource = await readFile(new URL("../lib/jobs/index.ts", import.meta.url), "utf8");
-const domainModule = await import(
-  `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(domainSource)).toString("base64")}`
-);
-const companyDomainSource = await readFile(
-  new URL("../app/data/company-domains.ts", import.meta.url),
-  "utf8",
-);
-const companyDomainModule = await import(
-  `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(companyDomainSource)).toString("base64")}`
-);
+async function loadTypeScriptModule(path) {
+  const source = await readFile(new URL(path, import.meta.url), "utf8");
+  return import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString("base64")}`);
+}
+
+const domainModule = await loadTypeScriptModule("../lib/jobs/index.ts");
+const companyDomainModule = await loadTypeScriptModule("../app/data/company-domains.ts");
+const { calendarEvent, isDay, localDay } = await loadTypeScriptModule("../lib/follow-up.ts");
 
 const {
   DEMO_CANONICAL_JOB_COUNT,

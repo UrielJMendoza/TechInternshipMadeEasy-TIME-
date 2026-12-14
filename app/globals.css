@@ -293,6 +293,7 @@ summary {
 }
 
 .home-search input {
+  text-overflow: ellipsis;
   min-width: 0;
   min-height: 44px;
   outline: 0;
@@ -1053,7 +1054,7 @@ a.company-rail-item:hover {
 }
 
 .filter-field input::placeholder {
-  color: #696863;
+  color: #95959c;
   opacity: 1;
 }
 
@@ -2004,6 +2005,24 @@ a.company-rail-item:hover {
   }
 }
 
+@media (max-width: 1040px) {
+  .filter-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .remote-toggle {
+    grid-column: 1;
+  }
+
+  .more-filters {
+    grid-column: 2;
+  }
+
+  .filter-submit {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 900px) {
   .jobs-intro,
   .saved-intro {
@@ -2028,22 +2047,6 @@ a.company-rail-item:hover {
   .job-actions .apply {
     width: 60px;
     min-width: 60px;
-  }
-
-  .filter-form {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .remote-toggle {
-    grid-column: 1;
-  }
-
-  .more-filters {
-    grid-column: 2;
-  }
-
-  .filter-submit {
-    grid-column: 1 / -1;
   }
 
   .detail-top {
@@ -2770,7 +2773,6 @@ a.company-rail-item:hover {
 @media (max-width: 680px) {
   .home-shortcuts a[href="/jobs"] { display: none; }
   .home-shortcuts { gap: 10px 13px; }
-  .home-search input[placeholder] { text-overflow: ellipsis; }
   .home-search input::placeholder { font-size: 14px; }
   .section-heading h2 { font-size: 18px; }
   .feed-copy { grid-template-columns: minmax(0, 1fr); }

@@ -1,14 +1,13 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import { Icon } from "./Icon";
-import type { JobCardData } from "./job-types";
+import { useSyncExternalStore } from "react";
+import { isPersonalRecord, type TrackedJob } from "@/lib/tracker";
 
 const STORAGE_KEY = "timley:saved-jobs:v1";
-const EMPTY_SAVED_JOBS: JobCardData[] = [];
+const EMPTY_SAVED_JOBS: TrackedJob[] = [];
 const listeners = new Set<() => void>();
 let cachedRaw: string | undefined;
-let cachedJobs: JobCardData[] = EMPTY_SAVED_JOBS;
+let cachedJobs: TrackedJob[] = EMPTY_SAVED_JOBS;
 let storageListenerAttached = false;
 
 function hasUsableApplicationUrl(value: unknown): value is string {
@@ -30,15 +29,19 @@ function hasUsableApplicationUrl(value: unknown): value is string {
   }
 }
 
-function parseSavedJobs(raw: string): JobCardData[] {
+function parseSavedJobs(raw: string): TrackedJob[] {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return EMPTY_SAVED_JOBS;
-    return parsed.filter((item): item is JobCardData => {
+    return parsed.filter((item): item is TrackedJob => {
       if (typeof item !== "object" || item === null) return false;
       const candidate = item as Record<string, unknown>;
+      if ("personal" in candidate) return isPersonalRecord(candidate);
       return (
-        typeof candidate.id === "string" &&
+        typeof candidate.id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(candidate.id) &&
+        !candidate.id.startsWith("local_") &&
+        (candidate.legacyIds === undefined || (Array.isArray(candidate.legacyIds) &&
+          candidate.legacyIds.every((id: unknown) => typeof id === "string"))) &&
         typeof candidate.company === "string" &&
         typeof candidate.title === "string" &&
         typeof candidate.location === "string" &&
@@ -61,7 +64,7 @@ function parseSavedJobs(raw: string): JobCardData[] {
   }
 }
 
-function getSavedSnapshot(): JobCardData[] {
+function getSavedSnapshot(): TrackedJob[] {
   if (typeof window === "undefined") return EMPTY_SAVED_JOBS;
   let raw = "[]";
   try {
@@ -102,15 +105,15 @@ function subscribeToSavedJobs(listener: () => void) {
   };
 }
 
-export function readSavedJobs(): JobCardData[] {
+export function readSavedJobs(): TrackedJob[] {
   return getSavedSnapshot();
 }
 
-export function useSavedJobs(): JobCardData[] {
+export function useSavedJobs(): TrackedJob[] {
   return useSyncExternalStore(subscribeToSavedJobs, getSavedSnapshot, () => EMPTY_SAVED_JOBS);
 }
 
-export function writeSavedJobs(jobs: JobCardData[]) {
+export function writeSavedJobs(jobs: TrackedJob[]) {
   const serialized = JSON.stringify(jobs);
   try {
     window.localStorage.setItem(STORAGE_KEY, serialized);
@@ -121,38 +124,4 @@ export function writeSavedJobs(jobs: JobCardData[]) {
   cachedJobs = jobs;
   emitSavedChange();
   return true;
-}
-
-type SaveButtonProps = {
-  job: JobCardData;
-};
-
-export function SaveButton({ job }: SaveButtonProps) {
-  const savedJobs = useSavedJobs();
-  const [storageError, setStorageError] = useState("");
-  const matches = (item: JobCardData) => item.id === job.id || Boolean(job.legacyIds?.includes(item.id)) || Boolean(item.legacyIds?.includes(job.id));
-  const saved = savedJobs.some(matches);
-
-  function toggleSaved() {
-    const next = saved
-      ? savedJobs.filter((item) => !matches(item))
-      : [job, ...savedJobs.filter((item) => !matches(item))];
-    setStorageError(writeSavedJobs(next) ? "" : "Your browser could not save this change. Enable browser storage and try again.");
-  }
-
-  return (
-    <>
-    <button
-      className={`save-button${saved ? " is-saved" : ""}`}
-      type="button"
-      aria-label={`${saved ? "Saved" : "Save"} ${job.title} at ${job.company}`}
-      aria-pressed={saved}
-      onClick={toggleSaved}
-    >
-      <Icon name="bookmark" />
-      <span>{saved ? "Saved" : "Save"}</span>
-    </button>
-    {storageError ? <span className="storage-error" role="status">{storageError}</span> : null}
-    </>
-  );
 }

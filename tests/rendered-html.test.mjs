@@ -68,6 +68,9 @@ test("homepage renders the focused account-free product and bespoke sharing meta
   assert.match(html, /<input(?=[^>]*name="location")(?=[^>]*placeholder="City or state")[^>]*>/);
   assert.match(html, /Browse all jobs/);
   assert.match(html, /Newest listings/);
+  assert.match(html, /aria-label="Preview jobs by field"/);
+  assert.match(html, /href="\/jobs\?major=computer-science&amp;niche=data-ml"/);
+  assert.match(html, /href="\/jobs\?major=engineering"/);
   const homeCards = (html.match(/class="job-card"/g) ?? []).length;
   assert.ok(homeCards > 0, "Newest listings renders cards");
   assert.doesNotMatch(html, /may be closed/, "with current postings available, Newest listings shows none 60+ days old");
@@ -260,7 +263,8 @@ test("the old sources route leaves the UI and saved jobs remain local", async ()
   assert.ok([307, 308].includes(sources.status));
   assert.match(sources.headers.get("location") ?? "", /\/how-it-works#sources$/);
 
-  assert.match(saved, /<h1>Saved jobs<\/h1>/);
+  assert.match(saved, /<h1>Application tracker<\/h1>/);
+  assert.match(saved, /Add job/);
   assert.match(saved, /stored only in this browser/i);
   assert.match(saved, /Your saved list and notes are stored only in this browser/);
   assert.match(saved, /<meta name="robots" content="noindex, follow"\/>/);
@@ -423,6 +427,8 @@ test("job details use record-specific metadata and clear the site-wide image", a
   assert.match(detail, /Apply now/);
   assert.match(detail, /Employer website/);
   assert.match(detail, /Listing details/);
+  assert.match(detail, /Similar openings/);
+  assert.match(detail, /class="autofill-tip"/);
   assert.match(detail, /<span>Date source<\/span><strong>(?:First observed by Timley|Verified employer date|Source-reported date)<\/strong>/);
   assert.match(detail, /<span>Feed last checked<\/span><strong><time dateTime="[^"]+">[^<]+UTC<\/time><\/strong>/);
   assert.match(detail, /Timley does not have compensation data for this listing|The listing source reports the compensation shown here/);

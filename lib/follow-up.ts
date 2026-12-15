@@ -37,7 +37,7 @@ export function calendarEvent(id: string, title: string, day: string, now = new 
     "DTSTAMP:" + now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z"),
     "DTSTART;VALUE=DATE:" + day.replaceAll("-", ""),
     "SUMMARY:Follow up on " + summary,
-    "URL:https://timley.dev/jobs/" + job,
+    "URL:https://timley.dev/" + (id.startsWith("local_") ? "saved#listing-" : "jobs/") + job,
     "END:VEVENT", "END:VCALENDAR", "",
   ].map(fold).join("\r\n");
 }

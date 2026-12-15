@@ -71,6 +71,46 @@ export function matchesTracker(job: TrackedJob, workflow: SavedJobWorkflow, text
   return text.trim().toLowerCase().split(/\s+/).every(word => search.includes(word));
 }
 
+export type TrackerEntry = { job: TrackedJob; workflow: SavedJobWorkflow };
+
+export function trackerDate(day?: string) {
+  if (!day || !Number.isFinite(Date.parse(day))) return "";
+  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "medium" }).format(new Date(day));
+}
+
+export function comparisonFacts({ job, workflow }: TrackerEntry, unavailable: string[]) {
+  const listing = isPersonal(job) ? undefined : job;
+  return {
+    Status: STATUS_OPTIONS.find(item => item.value === workflow.status)?.label,
+    Availability: unavailable.includes(job.id) ? "No longer in feed" : listing?.possiblyClosed ? "May be closed" : "",
+    Location: job.location,
+    Workplace: listing?.workplace,
+    Level: listing?.roleLevel,
+    Pay: listing?.compensation,
+    "Apply by": trackerDate(listing?.deadline),
+    "Visa support": listing && visaLabel(listing),
+    "Applied on": trackerDate(workflow.appliedOn),
+    "Follow-up": trackerDate(workflow.followUp),
+  };
+}
+
+export function visaLabel(job: JobCardData) {
+  return job.sponsorship ?? (job.listedRestriction
+    ? job.listedRestriction + " (reported by source)" : undefined);
+}
+
+// Resolve against the filtered list each render, including a saved listing's
+// previous ID after a refresh. Never show the same entry on both sides.
+export function comparisonPair(entries: TrackerEntry[], ids: string[]): [TrackerEntry, TrackerEntry] | null {
+  if (entries.length < 2) return null;
+  const byId = (id: string) => entries.find(({ job }) => job.id === id || job.legacyIds?.includes(id));
+  const right = byId(ids[1]);
+  const first = byId(ids[0]) ?? entries.find(entry => entry !== right);
+  if (!first) return null;
+  const second = right && right.job.id !== first.job.id ? right : entries.find(entry => entry.job.id !== first.job.id);
+  return second ? [first, second] : null;
+}
+
 function cell(value: string) {
   // Quoting alone doesn't keep spreadsheet apps from interpreting a formula.
   const escaped = value.replaceAll('"', '""');

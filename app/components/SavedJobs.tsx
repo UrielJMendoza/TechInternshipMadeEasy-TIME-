@@ -8,6 +8,7 @@ import { JobActions } from "./JobActions";
 import { PersonalJobEditor, TrackerExport } from "./TrackerTools";
 import { isPersonal, matchesTracker, publicJobIds, STATUS_OPTIONS, type SavedJobStatus, type TrackedJob } from "@/lib/tracker";
 import { JobCard } from "./JobCard";
+import { CompareJobs } from "./CompareJobs";
 import { readSavedJobs, writeSavedJobs, useSavedJobs } from "./saved-store";
 import { FollowUps, SavedWorkflow, useWorkflows, workflowFor } from "./SavedWorkflow";
 
@@ -135,6 +136,7 @@ export function SavedJobs() {
               </div>
               {!visible.length && <p className="no-entries" role="status">No jobs match. <button type="button" className="text-link" onClick={showAll}>Show all jobs</button></p>}
               {savedIds && refreshMessage ? <p className="saved-refresh-note" role="status">{refreshMessage}</p> : null}
+              <CompareJobs entries={visible} unavailable={unavailable} />
               <div className="tracker-list">
                 {visible.map(({ job, workflow }) => (
                   <div className="saved-job-entry" key={job.id} data-stage={workflow.status}>

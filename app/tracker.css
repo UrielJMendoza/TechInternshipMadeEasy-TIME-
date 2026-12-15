@@ -55,10 +55,16 @@
 .tracker-intro h1 { font-size: clamp(33px, 3.7vw, 50px); font-weight: 780; letter-spacing: -.055em; line-height: 1.1; }
 .tracker-intro p { display: flex; align-items: center; gap: 6px; margin-top: 10px; color: var(--quiet); font-size: 14px; }
 .tracker-intro svg { flex-shrink: 0; }
-.tracker-tools, .dialog-heading { display: flex; align-items: center; gap: 10px; }
-.tracker-tools > button { min-height: 44px; padding-inline: 16px; cursor: pointer; font-size: 15px; }
+.tracker-tools, .dialog-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.tracker-tools > button, .tracker-tools > a { min-height: 44px; padding-inline: 16px; cursor: pointer; font-size: 15px; }
 .export-job { border: 1px solid var(--line-strong); color: #273c62; }
 .export-job:hover { background: var(--surface); }
+.saved-practice-row { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-start; padding-top: 2px; }
+.practice-tracker-link { display: inline-flex; align-items: center; gap: 6px; color: #2047c8; font-size: 14px; font-weight: 660; min-height: 36px; }
+.practice-tracker-link:hover { text-decoration: underline; }
+.saved-empty p:last-child { margin: 14px auto 0; font-size: 15px; }
+.saved-empty .text-link { color: #2047c8; font-weight: 650; }
+.saved-empty .text-link:hover { text-decoration: underline; }
 .tracker-body, .saved-loading { grid-column: 1 / -1; min-width: 0; }
 .tracker-body > .saved-searches { margin-top: 26px; }
 .saved-empty {

@@ -2,7 +2,8 @@
 
 import { calendarEvent, isDay, localDay } from "@/lib/follow-up";
 import { Icon } from "./Icon";
-import { useSavedJobs } from "./SaveButton";
+import { readSavedJobs, useSavedJobs, writeSavedJobs } from "./saved-store";
+import { changeStatus, sameListing, STATUS_OPTIONS, type SavedJobStatus, type SavedJobWorkflow, type TrackedJob } from "@/lib/tracker";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "timley:saved-workflow:v1";
@@ -11,22 +12,6 @@ const listeners = new Set<() => void>();
 let cachedRaw: string | undefined;
 let cachedWorkflow: Readonly<Record<string, SavedJobWorkflow>> = EMPTY_WORKFLOW;
 let storageListenerAttached = false;
-
-export type SavedJobStatus = "saved" | "applied" | "interviewing" | "offer" | "closed";
-
-type SavedJobWorkflow = {
-  status: SavedJobStatus;
-  note: string;
-  followUp?: string;
-};
-
-export const STATUS_OPTIONS: ReadonlyArray<{ value: SavedJobStatus; label: string }> = [
-  { value: "saved", label: "Saved" },
-  { value: "applied", label: "Applied" },
-  { value: "interviewing", label: "Interviewing" },
-  { value: "offer", label: "Offer" },
-  { value: "closed", label: "Not moving forward" },
-];
 
 function parseWorkflow(raw: string): Readonly<Record<string, SavedJobWorkflow>> {
   try {
@@ -45,6 +30,7 @@ function parseWorkflow(raw: string): Readonly<Record<string, SavedJobWorkflow>> 
       }
       return [[jobId.slice(0, 128), {
         status: candidate.status as SavedJobStatus,
+        appliedOn: isDay(candidate.appliedOn) ? candidate.appliedOn : undefined,
         followUp: isDay(candidate.followUp) ? candidate.followUp : undefined,
         note: candidate.note.normalize("NFKC").slice(0, 500),
       }] as const];
@@ -117,6 +103,39 @@ export function workflowFor(workflows: ReturnType<typeof useWorkflows>, jobId: s
   return workflows[jobId] ?? legacyIds.map(id => workflows[id]).find(Boolean) ?? { status: "saved", note: "" };
 }
 
+export function trackJob(job: TrackedJob, status: SavedJobStatus) {
+  const jobs = readSavedJobs();
+  const existing = jobs.find(item => sameListing(item, job));
+  const target = existing ?? job;
+  const workflows = getWorkflowSnapshot();
+  const current = workflowFor(workflows, target.id, target.legacyIds);
+  // Never move an interview or offer backwards when a second tab confirms an application.
+  const next = current.status === "saved" ? changeStatus(current, status, localDay(new Date())) : current;
+  if (!existing && !writeSavedJobs([job, ...jobs])) return false;
+  if (next !== current && next.status !== "saved" &&
+    !writeWorkflow({ ...workflows, [target.id]: next })) {
+    if (!existing) writeSavedJobs(jobs);
+    return false;
+  }
+  return true;
+}
+
+export function removeTrackedJob(job: TrackedJob) {
+  const jobs = readSavedJobs();
+  const target = jobs.find(item => item.id === job.id);
+  if (!target) return true;
+  const remaining = jobs.filter(item => item.id !== target.id);
+  if (!writeSavedJobs(remaining)) return false;
+  const workflows = { ...getWorkflowSnapshot() };
+  const retained = new Set(remaining.flatMap(item => [item.id, ...(item.legacyIds ?? [])]));
+  for (const id of [target.id, ...(target.legacyIds ?? [])]) {
+    if (!retained.has(id)) delete workflows[id];
+  }
+  if (writeWorkflow(workflows)) return true;
+  writeSavedJobs(jobs);
+  return false;
+}
+
 export function FollowUps({ compact = false, onOpenJob }: { compact?: boolean; onOpenJob?: () => void }) {
   const jobs = useSavedJobs();
   const workflows = useWorkflows();
@@ -168,9 +187,10 @@ export function SavedWorkflow({ jobId, jobTitle, legacyIds = [] }: { jobId: stri
   }
 
   function update(next: Partial<SavedJobWorkflow>) {
+    const latest = getWorkflowSnapshot();
     const saved = writeWorkflow(Object.freeze({
-      ...workflows,
-      [jobId]: { ...workflow, ...next },
+      ...latest,
+      [jobId]: { ...workflowFor(latest, jobId, legacyIds), ...next },
     }));
     setStorageError(saved ? "" : "Your browser could not save this change. Please try again after enabling browser storage.");
   }
@@ -182,13 +202,25 @@ export function SavedWorkflow({ jobId, jobTitle, legacyIds = [] }: { jobId: stri
         <span>Status</span>
         <select
           value={workflow.status}
-          onChange={(event) => update({ status: event.target.value as SavedJobStatus })}
+          onChange={(event) => {
+            const status = event.target.value as SavedJobStatus;
+            const { appliedOn } = changeStatus(workflow, status, localDay(new Date()));
+            update({ status, appliedOn });
+          }}
         >
           {STATUS_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
         </select>
       </label>
+      {workflow.status !== "saved" && <label className="applied-field">
+        <span>Applied on</span>
+        <input type="date" min="2000-01-01" max={localDay(new Date())} value={workflow.appliedOn ?? ""}
+          onChange={event => {
+            const value = event.currentTarget.value;
+            if (!value || (isDay(value) && value <= localDay(new Date()))) update({ appliedOn: value || undefined });
+          }} />
+      </label>}
       <div className="date-field">
         <label>
           <span>Follow up on</span>

@@ -2074,6 +2074,37 @@ function compareNewestPosted(a: CanonicalJob, b: CanonicalJob): number {
   return compareSortTuples(left, right);
 }
 
+/** Related roles use the public snapshot, never a student's application history. */
+export function relatedJobs(id: string, snapshot: DemoSnapshot, now = new Date().toISOString()) {
+  const current = snapshot.jobs.find(job => job.id === id);
+  if (!current) return [];
+  const terms = titleTerms(current.title);
+  const related = snapshot.jobs.flatMap(job => {
+    if (!job.active || job.id === id || job.firstSeenAt > snapshot.asOf || job.roleLevel !== current.roleLevel ||
+      job.applicationUrl === current.applicationUrl || !isPubliclyEligible(job) || isPossiblyClosed(job, now)) return [];
+    const sameNiche = current.nicheIds?.some(niche => niche !== "all" && job.nicheIds?.includes(niche));
+    const sameMajor = current.majorIds?.some(major => major !== "all" && job.majorIds?.includes(major));
+    const sameCategory = job.category === current.category && !!job.category && !/^(other|unknown|general)$/i.test(job.category);
+    if (!sameNiche && !sameMajor && !sameCategory) return [];
+    const jobTerms = titleTerms(job.title);
+    if (terms.length && jobTerms.length && !terms.some(term => jobTerms.includes(term))) return [];
+    const score = (sameNiche ? 12 : 0) + (sameCategory ? 6 : 0) +
+      (terms.length && jobTerms.length ? 4 : 0) + (job.location === current.location ? 3 : 0) +
+      (job.workplace === current.workplace && job.workplace !== "Not confirmed" ? 1 : 0);
+    return [{ job, score }];
+  });
+  related.sort((a, b) => b.score - a.score || b.job.firstSeenAt.localeCompare(a.job.firstSeenAt));
+  const companies = new Set<string>();
+  const result: JobListItem[] = [];
+  for (const { job } of related) {
+    if (companies.has(job.normalizedEmployer)) continue;
+    companies.add(job.normalizedEmployer);
+    result.push(toListItem(job, now));
+    if (result.length === 3) break;
+  }
+  return result;
+}
+
 /** Homepage helper: supplied dates only, with their provenance kept explicit. */
 export function getNewestPostedJobs(
   options: GetJobOptions & { limit?: number; todayOnly?: boolean } = {},

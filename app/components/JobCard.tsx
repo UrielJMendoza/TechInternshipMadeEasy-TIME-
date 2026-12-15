@@ -1,19 +1,18 @@
 "use client";
 
 import type { JobCardData } from "./job-types";
-import { Icon } from "./Icon";
 import { CompanyLogo } from "./CompanyLogo";
 import { FoundTime, Recency } from "./Recency";
-import { SaveButton } from "./SaveButton";
+import { JobActions } from "./JobActions";
 import { jobDetailHref } from "@/lib/navigation/job-return-path";
 
 type JobCardProps = {
   job: JobCardData;
-  liveRecency?: boolean;
+  tracker?: boolean;
   returnTo?: string;
 };
 
-export function JobCard({ job, liveRecency = false, returnTo = "/jobs" }: JobCardProps) {
+export function JobCard({ job, tracker = false, returnTo = "/jobs" }: JobCardProps) {
   const titleId = `job-${job.id}-title`;
   const cardId = `listing-${job.id}`;
   const compensation = job.compensation?.replace(/[–—]/g, " to ");
@@ -27,8 +26,8 @@ export function JobCard({ job, liveRecency = false, returnTo = "/jobs" }: JobCar
           : undefined;
   const compensationAndSponsorship = [compensation, sponsorship].filter(Boolean).join(" · ");
   // Saved jobs keep the flag from when they were saved, so only fresh feeds show it.
-  const showNewBadge = Boolean(job.isNew) && !liveRecency;
-  const foundLabel = liveRecency ? undefined : job.foundLabel;
+  const showNewBadge = Boolean(job.isNew) && !tracker;
+  const foundLabel = tracker ? undefined : job.foundLabel;
 
   return (
     <article className="job-card" id={cardId} aria-labelledby={titleId}>
@@ -58,25 +57,14 @@ export function JobCard({ job, liveRecency = false, returnTo = "/jobs" }: JobCar
             label={job.freshnessLabel}
             timestamp={job.postedAt ?? job.firstSeenAt}
             precision={job.postedAtPrecision}
-            recalculate={liveRecency}
+            recalculate={tracker}
           />
           {foundLabel ? <FoundTime label={foundLabel} timestamp={job.firstSeenAt} /> : null}
         </span>
         <span>{job.roleLevel} · {job.workplace}</span>
         {compensationAndSponsorship ? <span>{compensationAndSponsorship}</span> : null}
       </div>
-      <div className="job-actions">
-        <SaveButton job={job} />
-        <a
-          className="apply"
-          href={job.applyUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Apply for ${job.title} at ${job.company} on the employer website (opens in a new tab)`}
-        >
-          Apply <Icon name="outbound" size={16} />
-        </a>
-      </div>
+      <JobActions job={job} tracker={tracker} />
     </article>
   );
 }

@@ -4,11 +4,12 @@ import { CompanyLogo } from "@/app/components/CompanyLogo";
 import { JsonLd } from "@/app/components/JsonLd";
 import { FOUND_TIME_HINT, Recency } from "@/app/components/Recency";
 import { ReportListing } from "@/app/components/ReportListing";
-import { SaveButton } from "@/app/components/SaveButton";
+import { JobActions } from "@/app/components/JobActions";
 import { ShareLink } from "@/app/components/ShareLink";
 import { SiteFooter } from "@/app/components/SiteFooter";
 import { SiteHeader } from "@/app/components/SiteHeader";
-import { companySlug } from "@/lib/jobs";
+import { Icon } from "@/app/components/Icon";
+import { companySlug, relatedJobs } from "@/lib/jobs";
 import { getPublicJobsSnapshot, getPublicJobsByIds } from "@/lib/jobs/live";
 import { sanitizeJobReturnPath } from "@/lib/navigation/job-return-path";
 import { breadcrumbJsonLd, jobPostingJsonLd } from "@/lib/seo/structured-data";
@@ -83,10 +84,10 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
   const compensationNote = job.compensation
     ? "The listing source reports the compensation shown here. Confirm it on the employer application."
     : "Timley does not have compensation data for this listing. Check the employer application for current terms.";
+  const similar = relatedJobs(job.id, snapshot);
   const chips = [
-    job.location,
     job.roleLevel,
-    job.workplace,
+    job.workplace === "Not confirmed" ? undefined : job.workplace,
     compensation,
     job.sponsorship === "Confirmed" ? "Visa support confirmed" : undefined,
   ].filter(Boolean) as string[];
@@ -104,7 +105,7 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
       {jobPosting ? <JsonLd data={jobPosting} /> : null}
       <SiteHeader active="jobs" />
       <div className="detail-shell">
-        <a className="back-link" href={returnPath}><span aria-hidden="true">←</span> Back to job results</a>
+        <a className="back-link" href={returnPath}><span aria-hidden="true">←</span> {returnPath.startsWith("/saved") ? "Back to tracker" : "Back to job results"}</a>
         <article className="detail-card">
           <div className="detail-top">
             <CompanyLogo company={job.company} domain={job.companyDomain} size="detail" priority />
@@ -116,35 +117,28 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
               <h1>{job.title}</h1>
               <p>{job.location}{job.team ? ` · ${job.team}` : ""}</p>
             </div>
-            <div className="detail-actions">
-              <SaveButton job={job} />
-              <a className="apply" href={job.applyUrl} target="_blank" rel="noopener noreferrer" aria-label={`Apply now for ${job.title} at ${job.company} on the employer website (opens in a new tab)`}>
-                Apply now
-              </a>
-            </div>
+            <JobActions job={job} detail />
           </div>
           <div className="detail-facts-line" aria-label="Job attributes">
-            {chips.map((chip, index) => (
-              <span key={chip}>
-                {index > 0 ? <i aria-hidden="true">·</i> : null}
-                {chip}
-              </span>
-            ))}
+            {chips.map(chip => <span key={chip}>{chip}</span>)}
           </div>
 
           <div className="detail-body">
             <div className="detail-copy">
               <h2>About this opportunity</h2>
-              <p>{job.summary ?? "Timley does not have a verified description for this listing. Use “Apply now” to review the complete role details on the employer’s application page."}</p>
+              <p>{job.summary ?? "Open the employer’s listing for the full description, qualifications and application deadline."}</p>
               {job.requirements?.length ? <><h2>From the employer’s requirements</h2><ul>{job.requirements.map(requirement=><li key={requirement}>{requirement}</li>)}</ul></> : null}
-              <h2>Apply with Timley</h2>
-              <p><a className="text-link" href="/autofill" target="_blank" rel="noopener noreferrer">Set up application autofill ↗</a> to reuse your contact details, links and education. Review and submit on the employer’s site.</p>
+              <a className="autofill-tip" href="/autofill" target="_blank" rel="noopener noreferrer">
+                <Icon name="sparkle" size={24} />
+                <span><strong>Set up application autofill</strong>Reuse your contact info, links and education. Review and submit on the employer’s site.</span>
+                <Icon name="outbound" />
+              </a>
               <h2>Before you apply</h2>
               <ul>
                 {job.eligibilityNeedsReview ? <li>The discovery source lists this as an early-career opportunity. Timley has not confirmed the qualifying graduate or experience requirements; check them with the employer.</li> : null}
                 <li>Review the complete requirements and closing date on the employer’s application page.</li>
                 <li>{compensationNote}</li>
-                <li>Timley keeps your optional autofill profile in this browser.</li>
+                <li>After submitting, return here and choose “Yes, I applied” to add this job to your tracker.</li>
               </ul>
             </div>
             <aside className="detail-aside" aria-label="Listing details">
@@ -183,6 +177,20 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
             </aside>
           </div>
         </article>
+        {similar.length > 0 && <section className="related-jobs" aria-labelledby="related-title">
+          <h2 id="related-title">Similar openings</h2>
+          <div>
+            {similar.map(match => (
+              <a key={match.id} href={`/jobs/${encodeURIComponent(match.id)}?returnTo=${encodeURIComponent(returnPath)}`}>
+                <CompanyLogo company={match.company} domain={match.companyDomain} />
+                <span>{match.company}</span>
+                <Icon name="arrow" />
+                <strong>{match.title}</strong>
+                <small>{match.location}</small>
+              </a>
+            ))}
+          </div>
+        </section>}
       </div>
       <SiteFooter />
     </main>

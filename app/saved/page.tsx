@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import { Icon } from "@/app/components/Icon";
 import { SavedJobs } from "@/app/components/SavedJobs";
 import { SiteFooter } from "@/app/components/SiteFooter";
 import { SiteHeader } from "@/app/components/SiteHeader";
 
 export const metadata: Metadata = {
-  title: "Saved jobs · Timley",
+  title: "Application tracker and saved jobs · Timley",
   description: "Jobs you saved locally on this device. No Timley account required.",
   alternates: { canonical: "/saved" },
   robots: {
@@ -17,13 +18,11 @@ export default function SavedPage() {
   return (
     <main id="main-content">
       <SiteHeader active="saved" />
-      <section className="page-intro saved-intro">
-        <div>
-          <h1>Saved jobs</h1>
-        </div>
-        <p>Your saved list and notes are stored only in this browser. Clearing browser data clears them.</p>
-      </section>
       <div className="content-shell saved-shell">
+        <section className="tracker-intro">
+          <h1>Application tracker</h1>
+          <p><Icon name="lock" size={15} />Your saved list and notes are stored only in this browser.</p>
+        </section>
         <SavedJobs />
       </div>
       <SiteFooter />

@@ -8,7 +8,7 @@ export function SiteHeader({ active }: SiteHeaderProps) {
   const links = [
     { href: "/", label: "Home", id: "home", icon: "home" },
     { href: "/jobs", label: "All jobs", id: "jobs", icon: "briefcase" },
-    { href: "/saved", label: "Saved", id: "saved", icon: "bookmark" },
+    { href: "/saved", label: "My jobs", id: "saved", icon: "bookmark" },
     { href: "/autofill", label: "Autofill", id: "autofill", icon: "sparkle" },
     { href: "/alerts", label: "Job alerts", id: "alerts", icon: "bell" },
   ] as const;

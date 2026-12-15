@@ -936,3 +936,70 @@ test("calendar exports preserve the chosen day, escape text and fold UTF-8 lines
   assert.equal(unfolded.match(/\r\nURL:/g).length, 1);
   assert.ok(unfolded.includes("URL:https://timley.dev/jobs/job_12"));
 });
+
+const tracker = await loadTypeScriptModule("../lib/tracker.ts");
+const personalJob = {
+  personal: true, id: "local_12345678-1234-1234-1234-1234567890ab",
+  title: "Design Intern", company: "Campus, Inc.", location: "Denver", applyUrl: "",
+};
+
+test("personal jobs can omit a link and never enter public listing refreshes or calendar URLs", () => {
+  assert.equal(tracker.isPersonalRecord(personalJob), true);
+  assert.equal(tracker.isPersonalRecord({ ...personalJob, id: "job_123" }), false);
+  assert.equal(tracker.isPersonalRecord({ ...personalJob, company: " " }), false);
+  assert.equal(tracker.isPersonalRecord({ ...personalJob, legacyIds: ["job_foo"] }), false);
+  for (const applyUrl of ["http://jobs.example.org/", "/jobs", "https://a:b@jobs.example.org/", "javascript:void(0)"]) {
+    assert.equal(tracker.personalLink(applyUrl), null);
+    assert.equal(tracker.isPersonalRecord({ ...personalJob, applyUrl }), false);
+  }
+  assert.equal(tracker.personalLink("https://jobs.example.org"), "https://jobs.example.org/");
+  assert.deepEqual(tracker.publicJobIds([personalJob, { id: "job_1" }]), ["job_1"]);
+  const event = calendarEvent(personalJob.id, personalJob.title, "2027-01-01").replaceAll("\r\n ", "");
+  assert.ok(event.includes("URL:https://timley.dev/saved#listing-" + personalJob.id));
+  assert.ok(!event.includes("/jobs/local_"));
+});
+
+test("confirmation keeps notes, follow-up and original application date across stage changes", () => {
+  const initial = { status: "saved", note: "Ask about housing", followUp: "2027-01-10" };
+  const applied = tracker.changeStatus(initial, "applied", "2027-01-01");
+  assert.deepEqual(applied, { ...initial, status: "applied", appliedOn: "2027-01-01" });
+  const interview = tracker.changeStatus(applied, "interviewing", "2027-02-01");
+  assert.equal(interview.appliedOn, applied.appliedOn);
+  assert.equal(tracker.changeStatus(interview, "applied", "2027-02-02").appliedOn, applied.appliedOn);
+  assert.equal(tracker.changeStatus(interview, "saved", "2027-02-02").appliedOn, undefined);
+  assert.equal(tracker.changeStatus(initial, "interviewing", "2027-02-02").appliedOn, undefined);
+  assert.equal(tracker.matchesTracker(personalJob, interview, "  campus design DENVER  housing "), true);
+  assert.equal(tracker.matchesTracker(personalJob, interview, "campus finance"), false);
+  assert.ok(tracker.sameListing({ id: "fresh", legacyIds: ["older"] }, { id: "older" }));
+});
+
+test("CSV download quotes spreadsheet values and excludes private notes by default", () => {
+  const workflow = { status: "offer", note: 'private "interview"\nnotes', appliedOn: "2027-01-01" };
+  const entries = [{ job: personalJob, workflow }];
+  const csv = tracker.trackerCsv(entries);
+  assert.ok(csv.includes('"Campus, Inc.","Design Intern","Denver","Offer","2027-01-01"'));
+  assert.ok(!csv.includes("private"));
+  assert.ok(tracker.trackerCsv(entries, true).includes('"private ""interview""\nnotes"'));
+  for (const title of ["=test", " @name", "+date", "\t-1", "＋10"]) {
+    assert.ok(tracker.trackerCsv([{ job: { ...personalJob, title }, workflow }]).includes('"' + "'" + title + '"'));
+  }
+});
+
+test("related openings match the field and level, exclude stale roles, and diversify companies", () => {
+  const base = deduplicateJobs([rawRecord()], { now: NOW })[0];
+  const job = (id, options = {}) => ({
+    ...base, id, normalizedEmployer: id, companyName: id, applicationUrl: "https://jobs.example.org/" + id,
+    title: "Product Intern Summer 2027", ...options,
+  });
+  const jobs = [
+    job("current"), job("other-field", { category: "Technical" }),
+    job("other-level", { roleLevel: "New grad" }), job("other-term", { title: "Product Intern Fall 2027" }),
+    job("hidden", { eligibilityStatus: "quarantined" }), job("inactive", { active: false }),
+    job("future", { firstSeenAt: "2027-01-01T00:00:00.000Z" }),
+    job("old", { employerPostedAt: "2026-01-01T00:00:00.000Z" }),
+    job("a"), job("a2", { normalizedEmployer: "a" }), job("b"), job("c"), job("d"),
+  ];
+  const snapshot = { asOf: NOW, jobs };
+  assert.deepEqual(domainModule.relatedJobs("current", snapshot, NOW).map(item => item.id), ["a", "b", "c"]);
+  assert.deepEqual(domainModule.relatedJobs("missing", snapshot, NOW), []);
+});

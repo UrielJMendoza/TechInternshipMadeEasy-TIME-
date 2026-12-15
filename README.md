@@ -13,6 +13,12 @@ An account-free internship and new-graduate job feed at [timley.dev](https://tim
 - `proxy.ts` issues a per-request CSP nonce for pages (not `middleware.ts`, which Vercel would build as a separate Edge function); `vercel.json` sets HSTS and related response headers. State-changing API routes reject cross-site requests and require a JSON body.
 - Pages publish canonical URLs, share cards, a web app manifest and escaped JSON-LD (`lib/seo/structured-data.ts`). `JobPosting` markup is emitted only when the page shows a verified employer description and an unambiguous US location; other listings get breadcrumbs only, so the site never publishes job markup that search-engine policies would reject.
 
+## Application tracker
+
+**My jobs** at `/saved` combines public listings and jobs added by hand. Opening an employer site never marks a job as applied. Students confirm the application themselves, then can correct the date, adjust the stage, search notes or download a calendar reminder. Only public listing IDs are sent to the refresh API. Tracker data stays in the current browser and clearing site data removes it. The CSV export includes all tracked jobs and omits private notes unless selected.
+
+To check the workflow, open a listing, dismiss the confirmation and verify that the tracker is unchanged. Confirm a second time with **Yes, I applied**, add a job without a URL, set follow-ups and reload. Check stage and note searches, both CSV options and the calendar file. Use a test page for the employer and fictional data for notes.
+
 ## Application autofill
 
 The profile editor at `/autofill` uses a separate local storage key. Individual copy buttons work without an extension. The desktop Chrome extension under `extension/` reads that key from an open Timley tab in the same window. The package runs only when opened, requests temporary active-tab access and persistent access only to `https://timley.dev/*`, and has no background script. It never clicks Submit. A destination can read a value immediately after it is filled.

@@ -42,13 +42,13 @@ function useSearches() {
     const current = decode(read());
     const removing = current.includes(query);
     if (!removing && current.length >= maxSearches) {
-      setMessage("Remove a search in Saved to make room for another.");
+      setMessage("Remove a search in My jobs to make room for another.");
       return;
     }
     try {
       localStorage.setItem(key, JSON.stringify(removing ? current.filter(item => item !== query) : [query, ...current]));
       window.dispatchEvent(new Event(change));
-      setMessage(removing ? "Search removed." : "Saved on this browser. Find it on Home and Saved.");
+      setMessage(removing ? "Search removed." : "Saved on this browser. Find it on Home and My jobs.");
     } catch {
       setMessage("Enable browser storage to save searches.");
     }

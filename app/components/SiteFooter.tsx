@@ -10,7 +10,7 @@ export function SiteFooter() {
         <a href="/internships/new">New this week</a>
         <a href="/internships">Browse by field or state</a>
         <a href="/autofill">Application autofill</a>
-        <a href="/saved">Saved</a>
+        <a href="/saved">Application tracker</a>
         <a href="/how-it-works">How it works</a>
         <a href="/feed.xml">RSS feed</a>
         <a href="/alerts">Job alerts</a>

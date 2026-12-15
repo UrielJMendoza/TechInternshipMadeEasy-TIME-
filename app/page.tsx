@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Icon } from "@/app/components/Icon";
 import { FollowUps } from "@/app/components/SavedWorkflow";
 import { SavedSearches } from "@/app/components/SavedSearches";
-import { JobCard } from "@/app/components/JobCard";
+import { HomeFeed } from "@/app/components/HomeFeed";
 import { JsonLd } from "@/app/components/JsonLd";
 import { PopularCompanyRail } from "@/app/components/PopularCompanyRail";
 import { SiteFooter } from "@/app/components/SiteFooter";
@@ -79,15 +79,7 @@ export default async function Home() {
         <SavedSearches compact />
       </div>
 
-      <section className="feed-preview" aria-labelledby="newest-listings-title">
-        <div className="section-heading">
-          <h2 id="newest-listings-title">Newest listings</h2>
-          <a href="/jobs">Browse all jobs <Icon name="arrow" /></a>
-        </div>
-        <div className="job-list">
-          {newestJobs.map((job) => <JobCard job={job} key={job.id} returnTo="/" />)}
-        </div>
-      </section>
+      <HomeFeed latest={newestJobs} />
 
       <PopularCompanyRail companies={popularCompanies} />
 

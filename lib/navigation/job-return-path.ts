@@ -1,6 +1,6 @@
 const RETURN_PATH_ORIGIN = "https://timley.invalid";
 const MAX_RETURN_PATH_LENGTH = 1_200;
-const ALLOWED_RETURN_PATHS = new Set(["/", "/jobs", "/saved", "/internships/new"]);
+const ALLOWED_RETURN_PATHS = new Set(["/", "/jobs", "/saved", "/today", "/internships/new"]);
 
 type ReturnPathInput = string | string[] | null | undefined;
 

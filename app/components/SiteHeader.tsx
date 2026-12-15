@@ -1,12 +1,12 @@
 import { Icon } from "./Icon";
 
 type SiteHeaderProps = {
-  active?: "home" | "jobs" | "saved" | "autofill" | "alerts";
+  active?: "today" | "home" | "jobs" | "saved" | "autofill" | "alerts";
 };
 
 export function SiteHeader({ active }: SiteHeaderProps) {
   const links = [
-    { href: "/", label: "Home", id: "home", icon: "home" },
+    { href: "/today", label: "For you", id: "today", icon: "sun" },
     { href: "/jobs", label: "All jobs", id: "jobs", icon: "briefcase" },
     { href: "/saved", label: "My jobs", id: "saved", icon: "bookmark" },
     { href: "/autofill", label: "Autofill", id: "autofill", icon: "sparkle" },

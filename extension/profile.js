@@ -5,10 +5,12 @@ export const groups = [
   { title: "Contact", fields: [
     ["first", "First name", "given-name"],
     ["last", "Last name", "family-name"],
+    ["preferred", "Preferred name", "nickname"],
     ["email", "Email", "email"],
     ["phone", "Phone", "tel"],
     ["city", "City", "address-level2"],
     ["state", "State or province", "address-level1"],
+    ["postal", "ZIP or postal code", "postal-code"],
     ["country", "Country", "country-name"],
   ] },
   { title: "Links", fields: [
@@ -20,7 +22,12 @@ export const groups = [
     ["school", "School", "off"],
     ["degree", "Degree", "off"],
     ["major", "Major", "off"],
+    ["month", "Graduation month", "off"],
     ["year", "Graduation year", "off"],
+  ] },
+  { title: "Experience", fields: [
+    ["employer", "Current employer", "organization"],
+    ["jobTitle", "Current job title", "organization-title"],
   ] },
 ];
 

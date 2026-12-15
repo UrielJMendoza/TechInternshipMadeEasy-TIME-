@@ -284,3 +284,85 @@ test("extension scans without values, respects edits and opt-outs, and skips sen
   assert.equal(fields[4].value, "existing");
   assert.ok(fields.slice(5).every(field => !field.value));
 });
+
+test("daily preferences only store supported filters and exclude private applicant data", async () => {
+  const { preferences } = await import(await moduleUrl("../supabase/functions/matches/preferences.ts"));
+  const { matchQuery, dailyPicks } = await import(await moduleUrl("../lib/daily-picks.ts"));
+  const input = { field: "data", role: "internship", location: "Austin", keyword: "Risk", remote: true };
+  assert.deepEqual(preferences({ ...input, note: "private", email: "private" }), input);
+  for (const extra of [{ field: "constructor" }, { field: "marketing" }, { location: "a".repeat(100) }, { remote: "yes" }]) {
+    assert.equal(preferences({ ...input, ...extra }), null);
+  }
+  assert.equal(matchQuery(input), "level=internship&major=computer-science&niche=data-ml&q=Risk&location=Austin&remote=true");
+  const jobs = ["Acme", "ACME", "Jones", "Third", "Fourth", "Fifth"].map((company, i) => ({ id: "role" + i, company }));
+  jobs[3].legacyIds = ["old"];
+  const result = dailyPicks(jobs, new Set(["role4", "old"]));
+  assert.deepEqual(result.map(job => job.id), ["role0", "role2", "role5", "role1"]);
+  assert.equal(dailyPicks(jobs, new Set()).length, 5);
+});
+
+test("résumé paste fills only missing details and leaves existing answers untouched", async () => {
+  const { fromResume } = await import(await moduleUrl("../lib/resume-import.ts"));
+  const text = "Ren Lee\nren@example.org · (303) 555-0101\nlinkedin.com/in/ren-lee | github.com/renlee\nState University\nExpected Graduation: May 2028";
+  assert.deepEqual(fromResume(text, { first: "Renee", school: "Local College" }), {
+    last: "Lee", email: "ren@example.org", phone: "(303) 555-0101", linkedin: "https://linkedin.com/in/ren-lee",
+    github: "https://github.com/renlee", year: "2028",
+  });
+  assert.deepEqual(fromResume("Software Engineer\nThis is unrelated text.\nexample.com/github.com/fake", {}), {});
+});
+
+test("the extension requires separate review and a known, unchanged, same-origin application", async () => {
+  const { reviewApplication } = await import("../extension/fields.js");
+  const { runInNewContext } = await import("node:vm");
+  const url = "https://employer.example.org/apply";
+  let clicks = 0;
+  const events = {};
+  const form = {
+    action: url, method: "post", elements: [], querySelectorAll: () => [],
+    querySelector: selector => selector.includes("type=email") ? {} : null,
+    addEventListener: (name, listener) => { events[name] = listener; },
+  };
+  const button = { type: "submit", innerText: "Submit application", form, matches: () => false, closest: () => null,
+    checkVisibility: () => true, getClientRects: () => [1], click: () => { clicks++; } };
+  const window = {};
+  const check = runInNewContext("(" + reviewApplication + ")", {
+    window, location: new URL(url), URL,
+    document: { querySelectorAll: () => [button], hasFocus: () => true },
+  });
+  assert.equal(check("scan", url), "manual");
+  window.timleyFilledForm = form;
+  assert.equal(check("scan", url), "ready");
+  assert.equal(check("submit", url), "changed");
+  assert.equal(check("review", url), "ready");
+  events.input();
+  assert.equal(check("submit", url), "changed");
+  form.action = "https://other.example.org/";
+  assert.equal(check("review", url), "manual");
+  form.action = url;
+  assert.equal(check("review", url), "ready");
+  assert.equal(clicks, 0);
+  assert.equal(check("submit", url), "requested");
+  assert.equal(check("submit", url), "manual");
+  assert.equal(clicks, 1);
+});
+
+test("daily account requests reject foreign origins and missing sessions before any backend call", async () => {
+  const { POST } = await import(await moduleUrl("../app/api/matches/route.ts", {
+    "@/lib/http/bounded-json": await moduleUrl("../lib/http/bounded-json.ts"),
+    "@/lib/http/request-guards": await moduleUrl("../lib/http/request-guards.ts"),
+    "@/lib/supabase/public-config": "data:text/javascript,export const SUPABASE_URL='invalid'%2C SUPABASE_PUBLISHABLE_KEY='test'",
+    "@/supabase/functions/matches/preferences": await moduleUrl("../supabase/functions/matches/preferences.ts"),
+  }));
+  const origin = "https://timley.dev";
+  const call = (action, source = origin) => POST(new Request(origin + "/api/matches", {
+    method: "POST", headers: { Origin: source, "Content-Type": "application/json" },
+    body: JSON.stringify({ action, preferences: { field: "all", role: "all", location: "", keyword: "", remote: false } }),
+  }));
+  assert.equal((await call("begin-login", "https://example.org")).status, 403);
+  for (const action of ["save", "delete", "register", "login"]) {
+    const res = await call(action);
+    assert.equal(res.status, 401);
+    assert.match(res.headers.get("cache-control"), /no-store/);
+  }
+  assert.deepEqual(await (await call("read")).json(), { preferences: null });
+});

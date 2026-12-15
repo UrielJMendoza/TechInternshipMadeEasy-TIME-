@@ -6,6 +6,7 @@ export function SiteFooter() {
         <p>Internships and new-grad jobs, newest first.</p>
       </div>
       <nav className="footer-links" aria-label="Footer navigation">
+        <a href="/today">Daily picks</a>
         <a href="/jobs">All jobs</a>
         <a href="/internships/new">New this week</a>
         <a href="/internships">Browse by field or state</a>

@@ -3,6 +3,7 @@ import "@fontsource-variable/hanken-grotesk/wght.css";
 import "@fontsource/fragment-mono/400.css";
 import "./globals.css";
 import "./tracker.css";
+import "./daily.css";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_THEME_COLOR, SITE_TITLE, SITE_URL } from "@/lib/site";
 import { SiteAnalytics } from "./components/SiteAnalytics";
 

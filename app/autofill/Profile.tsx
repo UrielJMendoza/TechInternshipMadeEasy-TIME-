@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { fromResume } from "@/lib/resume-import";
+import { Icon } from "@/app/components/Icon";
 import { groups, PROFILE_KEY, parseProfile } from "@/extension/profile.js";
 
 const subscribe = () => () => {};
@@ -28,6 +30,8 @@ function Editor() {
   const [draft, setDraft] = useState<Values>(saved ?? {});
   const [message, setMessage] = useState(saved ? "" : "Storage is unavailable. You can still copy individual fields.");
   const [confirm, setConfirm] = useState(false);
+  const [pasting, setPasting] = useState(false);
+  const [resume, setResume] = useState("");
   const [copied, setCopied] = useState("");
   const dirty = Object.keys({ ...draft, ...saved }).some(key => (saved?.[key] ?? "") !== (draft[key] ?? ""));
   const count = Object.values(draft).filter(value => value.trim()).length;
@@ -52,6 +56,8 @@ function Editor() {
       setSaved({});
       setDraft({});
       setCopied("");
+      setResume("");
+      setPasting(false);
       setMessage("Profile cleared from this browser.");
     } catch {
       setMessage("Couldn’t clear the profile. Check your browser’s site data settings.");
@@ -78,6 +84,28 @@ function Editor() {
         <span>{count} of {groups.flatMap(group => group.fields).length} filled</span>
       </div>
       <p>All fields are optional. Your profile stays in this browser. Use a personal device.</p>
+      <div className="resume-import">
+        {!pasting ? <button className="text-link" type="button" onClick={() => { setPasting(true); setConfirm(false); }}>
+          <Icon name="sparkle" /> Paste résumé to fill blanks
+        </button> : <>
+          <label htmlFor="resume">Paste your résumé text</label>
+          <p>Read locally and discarded after use. Check the suggested details before saving.</p>
+          <textarea id="resume" spellCheck={false} autoComplete="off" rows={5} maxLength={30000}
+            value={resume} onChange={event => setResume(event.target.value)} />
+          <div className="pick-row">
+            <button className="apply" type="button" disabled={!resume.trim()} onClick={() => {
+              const additions = fromResume(resume, draft);
+              const added = Object.keys(additions).length;
+              setDraft({ ...draft, ...additions });
+              setResume("");
+              setPasting(false);
+              setConfirm(false);
+              setMessage(added ? "Added " + added + (added === 1 ? " detail." : " details.") + " Review before saving." : "No new details found. You can fill the remaining fields below.");
+            }}>Fill empty fields</button>
+            <button type="button" className="text-link" onClick={() => { setResume(""); setPasting(false); }}>Cancel</button>
+          </div>
+        </>}
+      </div>
       {groups.map(group => (
         <fieldset key={group.title}>
           <legend>{group.title}</legend>

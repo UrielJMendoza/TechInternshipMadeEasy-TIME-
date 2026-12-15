@@ -105,7 +105,7 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
       {jobPosting ? <JsonLd data={jobPosting} /> : null}
       <SiteHeader active="jobs" />
       <div className="detail-shell">
-        <a className="back-link" href={returnPath}><span aria-hidden="true">←</span> {returnPath.startsWith("/saved") ? "Back to tracker" : "Back to job results"}</a>
+        <a className="back-link" href={returnPath}><span aria-hidden="true">←</span> {returnPath.startsWith("/saved") ? "Back to tracker" : returnPath.startsWith("/today") ? "Back to daily picks" : "Back to job results"}</a>
         <article className="detail-card">
           <div className="detail-top">
             <CompanyLogo company={job.company} domain={job.companyDomain} size="detail" priority />

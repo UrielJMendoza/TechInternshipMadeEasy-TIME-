@@ -635,3 +635,23 @@ test("the new-since-last-check inbox is linked from For you, renders privately a
   assert.ok(detail.includes(`class="back-link" href="/inbox#listing-${jobId}"`));
   assert.match(detail, /Back to inbox/);
 });
+
+test("interview practice room publishes a canonical page, links from My jobs and Daily picks, and keeps private drafts in the browser", async () => {
+  const html = await htmlFor("/practice?job=invalid");
+  assert.ok(html.includes('<link rel="canonical" href="https://timley.dev/practice"'));
+  assert.match(html, /<h1>Interview practice room<\/h1>/);
+  assert.doesNotMatch(html, /<textarea|timley:interview-practice:v1/);
+
+  const saved = await htmlFor("/saved");
+  assert.ok(saved.includes('href="/practice"'));
+
+  const today = await htmlFor("/today");
+  assert.ok(today.includes('href="/practice"'));
+
+  const sitemap = await (await render("/sitemap.xml")).text();
+  assert.ok(sitemap.includes("<loc>https://timley.dev/practice</loc>"));
+
+  const response = await render("/practice");
+  const policy = response.headers.get("content-security-policy") ?? "";
+  assert.match(policy, /script-src 'self' 'nonce-[A-Za-z0-9+/=]{16,}'/);
+});

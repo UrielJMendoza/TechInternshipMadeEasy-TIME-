@@ -36,6 +36,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.9,
     },
     { url: `${SITE_URL}/resume-match`, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${SITE_URL}/practice`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${SITE_URL}/today`, changeFrequency: "daily", priority: 0.8 },
     { url: `${SITE_URL}/autofill`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${SITE_URL}/alerts`, changeFrequency: "monthly", priority: 0.7 },

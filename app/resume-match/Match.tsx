@@ -3,6 +3,7 @@
 import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Feedback } from "./Feedback";
 import { Icon } from "@/app/components/Icon";
+import { PracticeRoom } from "@/app/practice/PracticeRoom";
 import { bulletTip, compareResume, prepQuestions } from "@/lib/resume-match";
 
 const sample = {
@@ -38,11 +39,13 @@ function Editor({ role: title, description: original, link }: Inputs) {
   const [edits, setEdits] = useState<string[]>([]);
   const [draft, setDraft] = useState<{ original: string[]; revised: string[] } | null>(null);
   const [notes, setNotes] = useState("");
+  const [practicing, setPracticing] = useState<{ questionIndex: number; exampleIndex: number } | null>(null);
   const results = useRef<HTMLHeadingElement>(null);
   const firstInput = useRef<HTMLInputElement>(null);
 
   function reset() {
     setReport(null);
+    setPracticing(null);
     setRole(title);
     setPosting(original);
     setResume(savedResume());
@@ -154,6 +157,30 @@ function Editor({ role: title, description: original, link }: Inputs) {
     setMessage("Download started.");
     setDownloaded(true);
   }
+  const nonEmptyExamples = edits.map(e => e.trim()).filter(Boolean);
+  function openPractice(questionIndex = 0, exampleIndex = 0) {
+    setPracticing({ questionIndex, exampleIndex });
+  }
+  if (practicing) {
+    const chosenExample = edits[practicing.exampleIndex]?.trim() || nonEmptyExamples[0] || "";
+    return <PracticeRoom
+      embedded
+      skipSetup
+      initialQuestionIndex={practicing.questionIndex}
+      initialSeed={{
+        role: role.trim(),
+        example: chosenExample,
+        examples: nonEmptyExamples,
+        matchedSkills: report.matched.map(m => m.name),
+        missingSkills: report.missing.map(m => m.name),
+      }}
+      jobLink={link}
+      onBack={() => {
+        setPracticing(null);
+        requestAnimationFrame(() => results.current?.focus());
+      }}
+    />;
+  }
   const total = report.matched.length + report.missing.length;
   return <div className="match-results">
     <div className="match-bar">
@@ -182,14 +209,30 @@ function Editor({ role: title, description: original, link }: Inputs) {
           setEdits(edits.map((item, j) => i === j ? e.target.value : item)); setMessage("");
         }} />
       </label>
-      <div className="match-bar"><p>{bulletTip(line)}</p><button type="button" className="text-link" disabled={!line.trim()} onClick={() => copy(line)}>Copy bullet</button></div>
+      <div className="match-bar">
+        <p>{bulletTip(line)}</p>
+        <div className="match-bar">
+          <button type="button" className="text-link" disabled={!line.trim()} onClick={() => openPractice(1, i)}>Practice with this example</button>
+          <button type="button" className="text-link" disabled={!line.trim()} onClick={() => copy(line)}>Copy bullet</button>
+        </div>
+      </div>
     </div>)}
     {edits.length < 5 && <div><button type="button" className="text-link" onClick={() => {
       setEdits([...edits, ""]);
       requestAnimationFrame(() => document.getElementById("example-" + edits.length)?.focus());
     }}>+ Add my own example</button></div>}
-    <h2>Practice for the interview</h2>
-    <ol>{questions.map(q => <li key={q}>{q}</li>)}</ol>
+    <div className="match-practice-row">
+      <h2>Practice for the interview</h2>
+      <button type="button" className="text-link" onClick={() => openPractice(0)}>
+        <Icon name="plane" size={16} /> Practice these questions <Icon name="arrow" size={16} />
+      </button>
+    </div>
+    <ol className="match-question-list">{questions.map((q, i) => <li key={q}>
+      <div className="match-question-item">
+        <span>{q}</span>
+        <button type="button" className="text-link" onClick={() => openPractice(i)}>Practice</button>
+      </div>
+    </li>)}</ol>
     <label>My notes<textarea rows={4} value={notes} maxLength={4000} onChange={e => { setNotes(e.target.value); setMessage(""); }} placeholder="What was the challenge, what did you do, and what changed?" /></label>
     <div className="match-bar match-actions">
       <button className="apply" type="button" onClick={download}><Icon name="download" /> Download brief</button>

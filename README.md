@@ -31,6 +31,12 @@ At [Résumé match](https://timley.dev/resume-match), paste an employer descript
 
 Only a deliberate opt-in saves the résumé on the device. Choose **Forget saved résumé** to remove that copy. No text goes to a model, API or passkey account. An optional post-download [price survey](docs/operations.md#application-prep-price-research) sends only a fixed choice. Future feature briefs are available for [Gemini 4 Neon](docs/prompts/gemini-4-neon.md) and [Opus 5.5](docs/prompts/opus-5-5.md).
 
+## Interview practice room
+
+At [Interview practice](https://timley.dev/practice), from **My jobs** (`/saved`), or directly beside the interview questions in **Résumé match**, students can practice three behavioral questions one at a time using a Situation, Task, Action and Result (STAR) outline. Questions tie to a shared skill, a concrete project (reusing the student’s chosen example when coming from an application brief), and a trade-off or learning gap, with blank-state paths for career fairs, class projects, volunteering and personal projects.
+
+The room is text-only (no camera or microphone permission), offers an optional elapsed-time 90-second timer or untimed mode, never erases drafts on timeout, gives one transparent suggestion based on missing or under-specified STAR sections without numeric hiring scores, and compares first and revised versions side by side on desktop and stacked on mobile. Drafts stay in memory unless the student opts in to remember them on the device, with clear and delete controls and plain-text copy/download export. Private text never enters URLs, referrers, requests or analytics.
+
 ## Application tracker
 
 **My jobs** at `/saved` combines public listings and jobs added by hand. Opening an employer site never marks a job as applied. Students confirm the application themselves, then can correct the date, adjust the stage, search notes or download a calendar reminder. Only public listing IDs are sent to the refresh API. Tracker data stays in the current browser and clearing site data removes it. The CSV export includes all tracked jobs and omits private notes unless selected.

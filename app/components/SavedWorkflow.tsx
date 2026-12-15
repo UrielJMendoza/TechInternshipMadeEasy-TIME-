@@ -170,7 +170,7 @@ export function FollowUps({ compact = false, onOpenJob }: { compact?: boolean; o
   </section>;
 }
 
-export function SavedWorkflow({ jobId, jobTitle, legacyIds = [] }: { jobId: string; jobTitle: string; legacyIds?: readonly string[] }) {
+export function SavedWorkflow({ jobId, jobTitle, legacyIds = [], personal = false }: { jobId: string; jobTitle: string; legacyIds?: readonly string[]; personal?: boolean }) {
   const workflows = useWorkflows();
   const workflow = workflowFor(workflows, jobId, legacyIds);
   const otherNotes = [...new Set(legacyIds.filter(id => id !== jobId).map(id => workflows[id]?.note).filter(note => note && note !== workflow.note))];
@@ -193,6 +193,17 @@ export function SavedWorkflow({ jobId, jobTitle, legacyIds = [] }: { jobId: stri
       [jobId]: { ...workflowFor(latest, jobId, legacyIds), ...next },
     }));
     setStorageError(saved ? "" : "Your browser could not save this change. Please try again after enabling browser storage.");
+  }
+
+  const practiceHref = !personal && /^job_[a-f0-9]{8,64}$/.test(jobId)
+    ? `/practice?job=${encodeURIComponent(jobId)}`
+    : "/practice";
+
+  function handlePracticeClick() {
+    if (!personal) return;
+    try {
+      window.sessionStorage.setItem("timley:practice-handoff:v1", JSON.stringify({ personalJobId: jobId }));
+    } catch { /* Practice room still lets the student pick this role from My jobs. */ }
   }
 
   return (
@@ -246,6 +257,16 @@ export function SavedWorkflow({ jobId, jobTitle, legacyIds = [] }: { jobId: stri
           onChange={(event) => update({ note: event.target.value.slice(0, 500) })}
         />
       </label>
+      <div className="saved-practice-row">
+        <a
+          className="practice-tracker-link"
+          href={practiceHref}
+          aria-label={`Practice interview for ${jobTitle}`}
+          onClick={handlePracticeClick}
+        >
+          <Icon name="plane" size={15} /> Practice interview <Icon name="arrow" size={14} />
+        </a>
+      </div>
     </div>
   );
 }

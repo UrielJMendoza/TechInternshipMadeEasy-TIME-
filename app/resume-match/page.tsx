@@ -5,6 +5,7 @@ import { pageMetadata } from "@/lib/site";
 import { getPublicJobsByIds, getPublicJobsSnapshot } from "@/lib/jobs/live";
 import { Match } from "./Match";
 import "./match.css";
+import "../practice/practice.css";
 
 export const metadata = pageMetadata({
   title: "Free résumé match and interview prep for students · Timley",

@@ -93,6 +93,7 @@ export function SavedJobs() {
   return (
     <>
       <div className="tracker-tools">
+        <a className="export-job" href="/practice"><Icon name="plane" size={16} />Practice interview</a>
         {!!jobs.length && <TrackerExport entries={entries} />}
         <PersonalJobEditor onSave={showAll} />
       </div>
@@ -104,6 +105,7 @@ export function SavedJobs() {
               <h2>Build your shortlist</h2>
               <p>Save a role on Timley or add one you found elsewhere. Track applications, interviews and follow-ups here.</p>
               <a className="apply" href="/jobs">Browse jobs <Icon name="arrow" /></a>
+              <p><a className="text-link" href="/practice">Or practice interview answers in 10 minutes</a></p>
             </section>
           ) : (
             <section className="saved-results" aria-label="Application tracker">
@@ -148,7 +150,7 @@ export function SavedJobs() {
                         <JobActions job={job} tracker />
                       </article>
                     ) : <JobCard job={job} tracker returnTo="/saved" />}
-                    <SavedWorkflow legacyIds={job.legacyIds} jobId={job.id} jobTitle={job.title + " at " + job.company} />
+                    <SavedWorkflow legacyIds={job.legacyIds} jobId={job.id} jobTitle={job.title + " at " + job.company} personal={isPersonal(job)} />
                   </div>
                 ))}
               </div>

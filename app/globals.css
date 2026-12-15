@@ -2083,7 +2083,7 @@ a.company-rail-item:hover {
 
 .site-footer {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(220px, 1fr) auto;
   gap: 36px;
   align-items: end;
   margin-top: 28px;

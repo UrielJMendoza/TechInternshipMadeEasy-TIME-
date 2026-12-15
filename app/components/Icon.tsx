@@ -19,6 +19,13 @@ const paths = {
   close: "M6 6l12 12M6 18 18 6",
   check: "m4 12 5 5 11-11",
   sun: "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
+  plane: "M2 11 21 3 15 21 10 14 17 7 8 13Z",
+  clock: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
+  play: "M8 5v14l11-7Z",
+  pause: "M8 5v14M16 5v14",
+  refresh: "M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5",
+  copy: "M9 9h10v11H9zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1",
+  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
 };
 
 export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {

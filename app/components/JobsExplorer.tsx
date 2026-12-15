@@ -6,6 +6,7 @@ import { SearchInput } from "./SearchInput";
 import { SaveSearch } from "./SavedSearches";
 import { ShareLink } from "./ShareLink";
 import { JobCard } from "./JobCard";
+import { useJobPreview } from "./JobPreview";
 import type { JobCardData, JobFilters } from "./job-types";
 
 type JobsExplorerProps = {
@@ -80,6 +81,9 @@ export function JobsExplorer({
   const activeMajor = majorOptions.find((option) => option.id === major) ?? majorOptions[0];
   const companyGroups = useMemo(() => groupAdjacentCompanies(jobs), [jobs]);
   const returnPath = initialQuery ? `/jobs?${initialQuery}` : "/jobs";
+  const visibleJobs = useMemo(() => companyGroups.flatMap(group =>
+    collapsedCompanyGroups.has(group.key) ? [] : group.items), [companyGroups, collapsedCompanyGroups]);
+  const { showPreview, dialog } = useJobPreview(visibleJobs, returnPath);
   const cacheKey = `timley:results:${returnPath}`;
   useEffect(() => {
     if (!window.location.hash.startsWith("#listing-")) return;
@@ -390,7 +394,7 @@ export function JobsExplorer({
                   </div>
                   <div className="company-group-jobs" id={jobsId} hidden={collapsed}>
                     {group.items.map((job) => (
-                      <JobCard job={job} key={job.id} returnTo={returnPath} />
+                      <JobCard job={job} key={job.id} returnTo={returnPath} onPreview={showPreview} />
                     ))}
                   </div>
                 </div>
@@ -417,6 +421,7 @@ export function JobsExplorer({
           </div>
         )}
 
+        {dialog}
         <div className="load-more-wrap">
           {error && <p className="load-error" role="alert">{error}</p>}
           {cursor ? (

@@ -6,10 +6,11 @@ import { Icon } from "./Icon";
 import { useSavedJobs } from "./saved-store";
 import { removeTrackedJob, trackJob, useWorkflows, workflowFor } from "./SavedWorkflow";
 
-export function JobActions({ job, detail = false, tracker = false }: {
+export function JobActions({ job, detail = false, tracker = false, onPreview }: {
   job: TrackedJob;
   detail?: boolean;
   tracker?: boolean;
+  onPreview?: (id: string) => void;
 }) {
   const jobs = useSavedJobs();
   const saved = jobs.find(item => sameListing(item, job));
@@ -37,6 +38,12 @@ export function JobActions({ job, detail = false, tracker = false }: {
   return (
     <>
       <div className={detail ? "detail-actions" : "job-actions"}>
+        {onPreview && (
+          <button type="button" className="preview-trigger" aria-haspopup="dialog" title="Quick view"
+            aria-label={`Quick view of ${role}`} onClick={() => onPreview(job.id)}>
+            <Icon name="preview" /> <span>Quick view</span>
+          </button>
+        )}
         {tracked && !tracker ? (
           <a className="tracked-link" href={`/saved#listing-${saved!.id}`} aria-label={`${status} · View ${role} in tracker`}>
             <Icon name="check" size={16} />{workflow.status === "closed" ? "Closed" : status}

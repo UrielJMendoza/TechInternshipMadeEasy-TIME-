@@ -1,51 +1,51 @@
 /* Daily picks */
-.home-shortcuts .daily-link { font-weight: 710; color: #2246bd; background: #fff; }
 .picks-shell { padding-block: 32px 65px; max-width: 1140px; }
 .picks-hero {
   isolation: isolate; position: relative; overflow: hidden;
-  background: linear-gradient(110deg, #ecf3ff 12%, #e1eaff 54%, #fff0d4);
+  background: var(--cream);
   border-radius: 24px; padding: clamp(28px, 4vw, 52px);
 }
 .picks-hero h1 { font-size: clamp(35px, 5vw, 60px); font-weight: 800; line-height: 1.03; letter-spacing: -.06em; }
-.picks-hero p { margin-top: 12px; font-size: clamp(16px, 1.6vw, 19px); font-weight: 510; color: #365078; width: min(62%, 495px); line-height: 1.45; }
+.picks-hero p { margin-top: 12px; font-size: clamp(16px, 1.6vw, 19px); font-weight: 510; color: var(--quiet); width: min(62%, 495px); line-height: 1.45; }
 .sunrise { position: absolute; right: 0; bottom: 0; width: 40%; height: 100%; z-index: -1; overflow: hidden; }
 .sunrise i { position: absolute; width: 34%; aspect-ratio: 1; top: 22%; left: 39%; border-radius: 50%;
   background: linear-gradient(#ffc753,#ffe69c); box-shadow: 0 0 0 18px #fff6ce55, 0 0 0 36px #fff6ce35; }
-.sunrise::before, .sunrise::after, .sunrise b { position: absolute; content: ""; border-radius: 50%; background: #acbeff; }
+.sunrise::before, .sunrise::after, .sunrise b { position: absolute; content: ""; border-radius: 50%; background: #fbb46b; }
 .sunrise::before { width: 100%; height: 65%; top: 72%; left: 4%; transform: rotate(-16deg); z-index: 1; }
-.sunrise b { width: 95%; height: 65%; top: 76%; left: 30%; transform: rotate(9deg); background: #779cf9; z-index: 2; }
-.sunrise::after { width: 110%; height: 48%; top: 85%; left: 15%; z-index: 3; background: linear-gradient(120deg,#7699ff,#264dca); transform: rotate(-7deg); }
-.sunrise span { position: absolute; left: 21%; top: 24%; height: 34%; aspect-ratio: 1.3; background: linear-gradient(155deg,#7397ff 41%,#1844df 42% 60%,#092d99 61%); transform: rotate(5deg); clip-path: polygon(0 33%, 100% 0, 73% 96%, 42% 65%, 84% 15%, 33% 57%); }
+.sunrise b { width: 95%; height: 65%; top: 76%; left: 30%; transform: rotate(9deg); background: #fa7d42; z-index: 2; }
+.sunrise::after { width: 110%; height: 48%; top: 85%; left: 15%; z-index: 3; background: linear-gradient(120deg,#ff6732,#cc4318); transform: rotate(-7deg); }
+.sunrise span { position: absolute; left: 21%; top: 24%; height: 34%; aspect-ratio: 1.3; background: linear-gradient(155deg,#ff6e40 41%,#1f1d19 42% 60%,#64270f 61%); transform: rotate(5deg); clip-path: polygon(0 33%, 100% 0, 73% 96%, 42% 65%, 84% 15%, 33% 57%); }
 .pick-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(275px, 30%); align-items: start; gap: 26px; margin-top: 27px; }
 .pick-main, .pick-side { min-width: 0; }
 .pick-layout :is(button, input[type=checkbox]) { cursor: pointer; }
 .pick-layout button:disabled { opacity: .58; cursor: wait; }
 .pick-layout h2 { font-size: 23px; letter-spacing: -.035em; font-weight: 740; line-height: 1.22; overflow-wrap: anywhere; }
 .pick-form, .pick-account, .pick-shortcut, .pick-card { border-radius: 18px; border: 1px solid var(--line); }
+.pick-form, .pick-card, .pick-shortcut { background: white; }
 .pick-form { padding: clamp(20px, 3vw, 34px); }
 .pick-form fieldset { min-width: 0; border: 0; padding: 0; margin: 24px 0; }
 .pick-form legend, .pick-inputs label { font-size: 15px; font-weight: 650; }
 .pick-chips { display: flex; flex-wrap: wrap; margin-top: 9px; gap: 8px; }
 .pick-chips button, .pick-account button { border: 1px solid var(--line-strong); border-radius: 11px; padding: 9px 15px; font-size: 15px; font-weight: 630; min-height: 43px; }
-.pick-chips button:hover, .pick-card:hover, .pick-shortcut:hover { border-color: #96b0ff; }
-.pick-chips button[aria-pressed=true] { color: #193dc3; background: #eff4ff; border-color: var(--blue); }
+.pick-chips button:hover, .pick-card:hover, .pick-shortcut:hover { border-color: #eb885c; }
+.pick-chips button[aria-pressed=true] { color: white; background: var(--action); border-color: var(--action); }
 .pick-inputs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
 .pick-inputs label span { color: var(--quiet); font-weight: 450; }
 .pick-inputs input { display: block; margin-top: 8px; min-height: 46px; border-radius: 10px; border: 1px solid var(--line-strong); padding: 0 14px; font-size: 16px; font-weight: 450; width: 100%; }
 .pick-check { display: flex; align-items: center; gap: 9px; margin: 18px 0 26px; cursor: pointer; font-size: 15px; }
-.pick-check input { width: 18px; height: 18px; accent-color: var(--blue); }
+.pick-check input { width: 18px; height: 18px; accent-color: var(--accent); }
 .pick-row { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
 .pick-layout .apply { min-height: 44px; padding-inline: 18px; gap: 9px; font-size: 15px; }
 .pick-form p, .pick-side p, .pick-notice, .picks-loading { margin-top: 13px; line-height: 1.55; font-size: 14px; color: var(--quiet); }
-.pick-account { background: linear-gradient(135deg,#f2f6ff,#fbfcff); padding: 24px; }
-.pick-account > svg { color: var(--blue); }
+.pick-account { background: var(--cream); padding: 24px; }
+.pick-account > svg { color: var(--accent); }
 .pick-account h2 { font-size: 20px; margin-top: 10px; }
 .pick-account p { margin: 9px 0 16px; }
-.pick-account button { width: 100%; background: white; color: #2448c6; }
+.pick-account button { width: 100%; background: white; color: var(--accent); }
 .pick-account button + button { border: none; background: transparent; margin-top: 4px; }
-.pick-account button:hover { background: #e9f0ff; }
+.pick-account button:hover { background: var(--tint); }
 .pick-side { display: grid; gap: 14px; }
-.pick-shortcut, .pick-links a, .skip-pick, .pick-summary button { display: flex; align-items: center; gap: 8px; color: #2448c6; font-size: 15px; font-weight: 650; }
+.pick-shortcut, .pick-links a, .skip-pick, .pick-summary button { display: flex; align-items: center; gap: 8px; color: var(--accent); font-size: 15px; font-weight: 650; }
 .pick-shortcut { padding: 18px 20px; }
 .pick-shortcut svg:last-child { margin-left: auto; }
 .pick-summary, .pick-links { justify-content: space-between; }
@@ -61,9 +61,9 @@
 .pick-card .apply-check { grid-column: 1 / -1; }
 .skip-pick { padding: 7px 18px 12px; margin-left: auto; color: var(--quiet); font-size: 14px; min-height: 40px; }
 .pick-links { margin-top: 22px; }
-.skip-pick:hover, .pick-links a:hover { color: var(--blue); text-decoration: underline; }
-.pick-empty, .pick-notice { background: #eff6ff; padding: 20px; border-radius: 15px; font-size: 15px; line-height: 1.55; color: #25406c; margin-block: 18px; }
-.pick-notice { position: sticky; bottom: 12px; z-index: 5; box-shadow: 0 5px 18px #15234b12; }
+.skip-pick:hover, .pick-links a:hover { color: var(--accent); text-decoration: underline; }
+.pick-empty, .pick-notice { background: var(--surface); padding: 20px; border-radius: 15px; font-size: 15px; line-height: 1.55; color: var(--paper); margin-block: 18px; }
+.pick-notice { position: sticky; bottom: 12px; z-index: 5; box-shadow: 0 5px 18px #38200d12; }
 .pick-empty .apply { margin-top: 14px; }
 .skipped { font-size: 14px; margin-bottom: 15px; }
 @media(max-width: 1020px) {
@@ -87,13 +87,13 @@
 }
 .pick-card .job-primary, .pick-card .job-facts { padding: 0; }
 .pick-card .job-facts { display: flex; flex-wrap: wrap; gap: 6px 12px; }
-.pick-progress progress { appearance: none; overflow: hidden; border: 0; background: #ebf0fa; border-radius: 10px; }
-.pick-progress progress::-webkit-progress-bar { background: #ebf0fa; }
+.pick-progress progress { appearance: none; overflow: hidden; border: 0; background: var(--tint); border-radius: 10px; }
+.pick-progress progress::-webkit-progress-bar { background: var(--tint); }
 .pick-progress progress::-webkit-progress-value { background: #0e9278; border-radius: 10px; }
 .pick-progress progress::-moz-progress-bar { background: #0e9278; }
 
 /* Application profile */
-.fill-intro { background: linear-gradient(120deg,#f2f7ff,#e7eeff); border-radius: 20px; padding: clamp(22px, 3vw, 40px); margin-top: 28px; }
+.fill-intro { background: var(--cream); border-radius: 20px; padding: clamp(22px, 3vw, 40px); margin-top: 28px; }
 .fill-intro h1 { font-size: clamp(32px, 4.2vw, 52px); letter-spacing: -.05em; }
 .fill-intro .pick-row { margin-top: 20px; }
 .fill-intro .apply { min-height: 46px; padding-inline: 20px; gap: 10px; }
@@ -102,8 +102,8 @@
 .profile-editor { min-width: 0; }
 .profile-input { border-radius: 10px; }
 .profile-controls { z-index: 1; }
-.resume-import { margin-top: 18px; padding: 15px 18px; border: 1px solid #d8e5ff; background: #f6f9ff; border-radius: 13px; }
-.resume-import > button { display: flex; align-items: center; gap: 9px; font-weight: 630; color: #2145c3; }
+.resume-import { margin-top: 18px; padding: 15px 18px; border: 1px solid var(--line); background: var(--surface-hover); border-radius: 13px; }
+.resume-import > button { display: flex; align-items: center; gap: 9px; font-weight: 630; color: var(--accent); }
 .resume-import label { font-weight: 700; }
 .resume-import p { margin-top: 5px; font-size: 14px; }
 .resume-import textarea { display: block; width: 100%; font-size: 16px; line-height: 1.5; background: white; border-radius: 9px; border: 1px solid var(--line-strong); padding: 12px; margin: 14px 0; resize: vertical; }
@@ -115,10 +115,10 @@
   .fill-intro .apply { font-size: 14px; }
   .resume-import { padding: 12px; font-size: 15px; }
 }
-.pick-account .pick-notice { position: static; background: #e7efff; color: #1a3f85; border-radius: 9px; padding: 11px; }
+.pick-account .pick-notice { position: static; background: var(--tint); color: var(--accent); border-radius: 9px; padding: 11px; }
 .account-shortcut { display: none; }
 @media (max-width: 1020px) {
-  .account-shortcut { display: inline-flex; align-items: center; gap: 7px; color: #2545b5; font-size: 14px; font-weight: 650; min-height: 35px; justify-self: end; }
+  .account-shortcut { display: inline-flex; align-items: center; gap: 7px; color: var(--accent); font-size: 14px; font-weight: 650; min-height: 35px; justify-self: end; }
 }
 .fill-intro { position: relative; overflow: hidden; isolation: isolate; }
 .fill-illustration { display: none; }
@@ -126,18 +126,16 @@
   .fill-illustration {
     pointer-events: none; position: absolute; right: 9%; top: 50%; z-index: -1; display: grid; gap: 12px;
     border-radius: 22px; width: 190px; background: white; padding: 28px 22px;
-    transform: translateY(-50%) rotate(9deg); border: 1px solid #d4dffc; box-shadow: -16px 15px #b5cdff, 0 16px 45px #243e871f;
+    transform: translateY(-50%) rotate(9deg); border: 1px solid var(--line); box-shadow: -16px 15px var(--line-strong), 0 16px 45px #38200d1f;
   }
   .fill-intro > p { max-width: 63%; }
   .fill-illustration span { display: flex; align-items: center; gap: 14px; }
-  .fill-illustration span svg { padding: 3px; width: 28px; height: 28px; background: #eaf1ff; color: #2856ef; border-radius: 8px; stroke-width: 3; }
-  .fill-illustration i { width: 62%; height: 8px; border-radius: 6px; background: #d4dffc; }
+  .fill-illustration span svg { padding: 3px; width: 28px; height: 28px; background: var(--tint); color: var(--accent); border-radius: 8px; stroke-width: 3; }
+  .fill-illustration i { width: 62%; height: 8px; border-radius: 6px; background: var(--line); }
   .fill-illustration span:nth-child(2) i { width: 40%; }
-  .fill-illustration b { position: absolute; right: -18px; top: -18px; border-radius: 44%; display: grid; place-items: center; width: 58px; height: 58px; color: #183476; background: #ffd359; transform: rotate(-15deg); }
+  .fill-illustration b { position: absolute; right: -18px; top: -18px; border-radius: 44%; display: grid; place-items: center; width: 58px; height: 58px; color: var(--paper); background: #ffd359; transform: rotate(-15deg); }
 }
 
-@media (max-width: 560px) {
-  .campus .home-shortcuts .daily-link { display: none; }
-}
-.match-entry { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 670; color: #214abf; margin-block: 18px; }
+
+.match-entry { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 670; color: var(--accent); margin-block: 18px; }
 .match-entry:hover { text-decoration: underline; }

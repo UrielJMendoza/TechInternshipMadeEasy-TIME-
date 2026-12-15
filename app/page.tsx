@@ -44,17 +44,17 @@ export default async function Home() {
       <JsonLd data={siteJsonLd()} />
       <SiteHeader active="home" />
 
-      <section className="campus" aria-labelledby="home-title">
+      <section className="home-hero" aria-labelledby="home-title">
         <div className="home-intro">
           <a className="home-counts" href={week.total ? "/internships/new" : "/jobs"}>
             {week.total ? count(week.total) + " new this week" : "Browse student jobs"} <Icon name="arrow" size={15} />
           </a>
-          <h1 id="home-title">Internships &amp;<br /><span>new-grad jobs.</span></h1>
-          <p>Search <strong>{count(stats.activeJobs)} roles</strong>, <a href="/autofill">autofill applications</a> and track them for free.</p>
+          <h1 id="home-title">Your next role,<br /><span>right on time.</span></h1>
+          <p>Search <strong>{count(stats.activeJobs)} internships and new-grad jobs</strong>.</p>
           <form className="home-search" action="/jobs" method="get" role="search">
             <SearchInput field="q" home />
             <SearchInput field="location" home />
-            <button type="submit">Search jobs</button>
+            <button type="submit">Search jobs <Icon name="arrow" /></button>
           </form>
           <nav className="home-shortcuts" aria-label="Popular searches">
             {summer ?
@@ -63,7 +63,7 @@ export default async function Home() {
             <a href="/jobs?remote=true"><Icon name="laptop" />Remote</a>
             <a href="/jobs?level=new-grad"><Icon name="cap" />New grad</a>
             <a className="daily-link" href="/today"><Icon name="sparkle" /> For you</a>
-            <a href="/internships">By field or state <Icon name="arrow" size={15} /></a>
+            <a href="/autofill"><Icon name="edit" />Autofill</a>
           </nav>
         </div>
       </section>

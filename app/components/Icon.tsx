@@ -1,4 +1,6 @@
 const paths = {
+  compare: "M3 4h7v16H3zM14 4h7v16h-7z",
+  preview: "M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   inbox: "M3 13 6 4h12l3 9v7H3zM3 13h5l2 3h4l2-3h5",
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   down: "m5 9 7 7 7-7",

@@ -12,7 +12,7 @@
   gap: 24px;
   padding: clamp(22px, 3.8vw, 44px);
   border-radius: 24px;
-  background: linear-gradient(115deg, #eef5ff, #eaf1ff 58%, #e8f7f5);
+  background: var(--cream);
   overflow: hidden;
 }
 
@@ -27,7 +27,7 @@
   gap: 8px;
   font-weight: 690;
   font-size: 15px;
-  color: #1c44b8;
+  color: var(--accent);
 }
 
 .practice-plane-mark {
@@ -35,8 +35,7 @@
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-  background: linear-gradient(150deg, #8daeff, #214ff2 60%);
-  clip-path: polygon(0 33%, 100% 0, 73% 96%, 42% 65%, 84% 15%, 33% 57%);
+  background: url("/mark.svg") center / contain no-repeat;
 }
 
 .practice-hero h1 {
@@ -54,7 +53,7 @@
   color: var(--quiet);
 }
 
-/* Meaningful state illustration: blue paper plane + structured STAR cue card */
+/* Meaningful state illustration: paper plane + structured STAR cue card */
 .practice-hero-art {
   width: 224px;
   height: 140px;
@@ -70,8 +69,8 @@
   height: 118px;
   border-radius: 16px;
   background: #ffffff;
-  border: 1px solid #d4e0fa;
-  box-shadow: 0 12px 28px #2648a814;
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 28px #38200d14;
   padding: 16px;
   display: grid;
   align-content: center;
@@ -82,7 +81,7 @@
   display: block;
   height: 7px;
   border-radius: 6px;
-  background: #dbe6ff;
+  background: var(--line);
 }
 
 .practice-hero-art .art-line.short {
@@ -96,10 +95,10 @@
   bottom: 14px;
   width: 66px;
   height: 66px;
-  background: linear-gradient(150deg, #87acff 25%, #2854e8 65%, #1637a6);
+  background: linear-gradient(150deg, #ffa46e 25%, #ff6634 65%, #c24016);
   clip-path: polygon(0 33%, 100% 0, 73% 96%, 42% 65%, 84% 15%, 33% 57%);
   transform: rotate(-6deg);
-  filter: drop-shadow(0 8px 16px #2854e830);
+  filter: drop-shadow(0 8px 16px #ed4d1a30);
 }
 
 /* Main workspace surface */
@@ -165,7 +164,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #2047c8;
+  color: var(--accent);
   font-size: 15px;
   font-weight: 650;
   cursor: pointer;
@@ -204,8 +203,8 @@
 .practice-banner {
   padding: 14px 16px;
   border-radius: 14px;
-  background: #eef4ff;
-  border: 1px solid #d4e1ff;
+  background: var(--surface);
+  border: 1px solid var(--line);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -214,7 +213,7 @@
 }
 
 .practice-banner p {
-  color: #193672;
+  color: var(--paper);
   font-size: 14px;
   margin: 0;
 }
@@ -279,7 +278,7 @@
 }
 
 .practice-room :is(input, select, textarea, button, a, summary):focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -320,14 +319,14 @@
 }
 
 .practice-chip:hover {
-  border-color: #96b0ff;
-  background: #f7faff;
+  border-color: #eb885c;
+  background: var(--surface-hover);
 }
 
 .practice-chip[aria-pressed="true"] {
-  background: #eef4ff;
-  border-color: var(--blue);
-  color: #193dc3;
+  background: var(--surface);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 /* Context summary strip */
@@ -380,13 +379,13 @@
 }
 
 .practice-step:hover {
-  border-color: #9cb1fa;
+  border-color: #eb885c;
 }
 
 .practice-step[aria-current="step"] {
-  background: #eef4ff;
-  border-color: var(--blue);
-  color: #1b3fb8;
+  background: var(--surface);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .practice-step-num {
@@ -418,8 +417,8 @@
 .practice-question-box {
   padding: clamp(16px, 2.6vw, 22px);
   border-radius: 16px;
-  background: #f5f8fe;
-  border: 1px solid #dce6f9;
+  background: var(--surface);
+  border: 1px solid var(--line);
   display: grid;
   gap: 12px;
 }
@@ -430,7 +429,7 @@
   gap: 6px;
   font-size: 13px;
   font-weight: 680;
-  color: #2047c8;
+  color: var(--accent);
   overflow-wrap: anywhere;
 }
 
@@ -445,7 +444,7 @@
   display: grid;
   gap: 10px;
   padding-top: 8px;
-  border-top: 1px solid #dce6f9;
+  border-top: 1px solid var(--line);
 }
 
 .practice-example-box {
@@ -472,7 +471,7 @@
   padding: 14px 16px;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: #fafcff;
+  background: var(--surface-hover);
   display: grid;
   gap: 12px;
 }
@@ -506,8 +505,8 @@
 }
 
 .practice-timer-mode button[aria-pressed="true"] {
-  background: #eef4ff;
-  color: #193dc3;
+  background: var(--surface);
+  color: var(--accent);
 }
 
 .practice-timer-readout {
@@ -548,21 +547,21 @@
 }
 
 .practice-timer-btn:hover {
-  border-color: #96b0ff;
-  background: #f4f8ff;
+  border-color: #eb885c;
+  background: var(--surface);
 }
 
 .practice-timer-bar {
   width: 100%;
   height: 6px;
   border-radius: 999px;
-  background: #e5ecf9;
+  background: var(--tint);
   overflow: hidden;
 }
 
 .practice-timer-fill {
   height: 100%;
-  background: var(--blue);
+  background: var(--accent);
   border-radius: 999px;
   transition: width 200ms linear;
 }
@@ -596,8 +595,8 @@
 }
 
 .practice-star-field.is-target {
-  border-color: #9bb5fb;
-  background: #f9fbff;
+  border-color: #eb885c;
+  background: var(--surface-hover);
 }
 
 .practice-star-header {
@@ -656,8 +655,8 @@
 .practice-suggestion {
   padding: clamp(16px, 2.5vw, 22px);
   border-radius: 16px;
-  background: #eef4ff;
-  border: 1px solid #d4e1ff;
+  background: var(--surface);
+  border: 1px solid var(--line);
   display: grid;
   gap: 6px;
 }
@@ -665,7 +664,7 @@
 .practice-suggestion-eyebrow {
   font-size: 13px;
   font-weight: 700;
-  color: #1d44b8;
+  color: var(--accent);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -677,7 +676,7 @@
 
 .practice-suggestion .practice-suggestion-reason {
   font-size: 13px;
-  color: #365078;
+  color: var(--quiet);
 }
 
 /* First vs Revised comparison: side-by-side on desktop/laptop, stacked on mobile */
@@ -699,8 +698,8 @@
 }
 
 .practice-version-card.is-revised {
-  border-color: #bdd1fb;
-  background: #f9fbff;
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
 }
 
 .practice-version-list {
@@ -751,14 +750,14 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 12px 14px;
-  background: #fafcff;
+  background: var(--surface-hover);
 }
 
 .practice-peek summary {
   cursor: pointer;
   font-weight: 650;
   font-size: 14px;
-  color: #2047c8;
+  color: var(--accent);
 }
 
 .practice-peek .practice-version-list {
@@ -789,7 +788,7 @@
   font-family: var(--mono);
   font-size: 13px;
   line-height: 1.55;
-  background: #f7faff;
+  background: var(--surface-hover);
   color: var(--paper);
   min-height: 200px;
 }
@@ -829,15 +828,15 @@
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-  accent-color: var(--blue);
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
 .practice-status {
   padding: 10px 14px;
   border-radius: 11px;
-  background: #f2f6ff;
-  color: #1a3c85;
+  background: var(--surface);
+  color: var(--accent);
   font-size: 14px;
   line-height: 1.45;
 }
@@ -898,7 +897,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #2047c8;
+  color: var(--accent);
   font-size: 14px;
   font-weight: 660;
   min-height: 36px;

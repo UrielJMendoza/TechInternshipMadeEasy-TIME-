@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { JobCardData } from "./job-types";
 import { JobCard } from "./JobCard";
+import { useJobPreview } from "./JobPreview";
 import { Icon } from "./Icon";
 
 const fields = [
@@ -24,6 +25,8 @@ export function HomeFeed({ latest }: { latest: JobCardData[] }) {
   const busy = !!query && !preview && failed !== query;
   const href = query ? "/jobs?" + query : "/jobs";
   const cards = query ? preview?.items : latest;
+  const returnTo = query ? href : "/";
+  const { showPreview, dialog } = useJobPreview(cards ?? [], returnTo);
 
   useEffect(() => {
     if (!busy) return;
@@ -79,10 +82,11 @@ export function HomeFeed({ latest }: { latest: JobCardData[] }) {
         {cards && (cards.length ?
           <div className="job-list">
             <span role="status" className="sr-only">{label}, {cards.length} listings shown</span>
-            {cards.map(job => <JobCard job={job} key={job.id} returnTo={query ? href : "/"} />)}
+            {cards.map(job => <JobCard job={job} key={job.id} returnTo={returnTo} featured onPreview={showPreview} />)}
           </div> :
           <p className="preview-message" role="status">No current matches. <a href="/jobs">Browse all jobs</a></p>)}
       </div>
+      {dialog}
     </section>
   );
 }

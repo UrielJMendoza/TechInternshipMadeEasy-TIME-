@@ -14,14 +14,14 @@
 .inbox-warning { background: #fff6e0; color: #5a3d00; position: static; }
 .inbox-undo { display: flex; align-items: center; gap: 14px; justify-content: space-between; }
 .inbox-undo .text-link { font-weight: 700; min-height: 40px; }
-.inbox-picks { margin-top: 20px; padding: 20px; border-radius: 18px; border: 1px solid #cfdcff; background: #f6f9ff; }
+.inbox-picks { margin-top: 20px; padding: 20px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface-hover); }
 .inbox-picks ol { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 12px; }
-.inbox-picks li a { color: #1d3fb8; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.inbox-picks li a { color: var(--accent); font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
 .inbox-picks li a:hover { text-decoration: underline; }
 .inbox-picks li span, .inbox-why span { display: block; font-size: 13px; color: var(--quiet); margin-top: 3px; line-height: 1.45; overflow-wrap: anywhere; }
 .inbox-count { margin-top: 26px; }
 .inbox-count:focus { outline: none; }
-.inbox-count:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; }
+.inbox-count:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .inbox-list { list-style: none; padding: 0; margin: 0; }
 .inbox-why { display: flex; align-items: center; gap: 10px; padding: 0 20px 12px; }
 .inbox-why span { flex: 1; margin: 0; }
@@ -30,11 +30,11 @@
 .inbox-search { flex-wrap: wrap; }
 .inbox-search small { flex-basis: 100%; order: 3; font-size: 13px; color: var(--quiet); font-weight: 500; min-height: 0; padding: 0 0 8px 26px; }
 .inbox-side .pick-chips button { border: 1px solid var(--line-strong); border-radius: 11px; padding: 8px 12px; font-size: 14px; font-weight: 630; min-height: 40px; color: var(--paper); }
-.inbox-side .pick-chips button[aria-pressed=true] { color: #193dc3; background: #eff4ff; border-color: var(--blue); }
+.inbox-side .pick-chips button[aria-pressed=true] { color: white; background: var(--action); border-color: var(--action); }
 .inbox-start .pick-chips button { border: 1px solid var(--line-strong); }
 .inbox-empty .pick-row { margin-top: 16px; }
 .saved-searches-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
-.saved-searches .inbox-link { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 650; color: var(--blue); }
+.saved-searches .inbox-link { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 650; color: var(--accent); }
 @media (max-width: 1020px) {
   .inbox-layout { grid-template-columns: minmax(0, 1fr); }
 }
@@ -45,8 +45,8 @@
   .inbox-why { padding: 0 15px 12px; }
   .inbox-picks { padding: 16px; }
 }
-.pick-inbox { margin-top: 12px; padding: 12px 16px; border-radius: 14px; background: #f6f9ff; border: 1px solid #dbe6fc; font-size: 14px; }
+.pick-inbox { margin-top: 12px; padding: 12px 16px; border-radius: 14px; background: var(--surface-hover); border: 1px solid var(--line); font-size: 14px; }
 .pick-inbox p { flex: 1 1 220px; margin: 0; color: var(--quiet); line-height: 1.45; }
-.pick-inbox .text-link { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; color: #2448c6; }
-.hero-inbox-link { display: inline-block; margin-top: 14px; font-size: 15px; font-weight: 680; color: #1d3fb8; text-decoration: underline; text-underline-offset: 3px; position: relative; z-index: 4; }
+.pick-inbox .text-link { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; color: var(--accent); }
+.hero-inbox-link { display: inline-block; margin-top: 14px; font-size: 15px; font-weight: 680; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; position: relative; z-index: 4; }
 .inbox-more { margin: 8px auto 0; display: flex; }

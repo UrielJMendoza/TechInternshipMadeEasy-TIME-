@@ -73,12 +73,15 @@ test("homepage renders the focused account-free product and bespoke sharing meta
   assert.match(html, /href="\/jobs\?major=engineering"/);
   const homeCards = (html.match(/class="job-card"/g) ?? []).length;
   assert.ok(homeCards > 0, "Newest listings renders cards");
+  assert.match(html, /Your next role,<br\s*\/?><span>right on time\.<\/span>/);
+  assert.equal((html.match(/class="preview-trigger"/g) ?? []).length, homeCards);
+  assert.equal((html.match(/class="listing-place"/g) ?? []).length, homeCards);
   assert.doesNotMatch(html, /may be closed/, "with current postings available, Newest listings shows none 60+ days old");
   assert.match(html, /4,416/);
   assert.match(html, /https:\/\/timley\.dev\/og\.png/);
   assert.match(html, /<link rel="canonical" href="https:\/\/timley\.dev"\/>/);
   assert.match(html, /<meta property="og:url" content="https:\/\/timley\.dev"\/>/);
-  assert.match(html, /<meta name="theme-color" content="#ffffff"\/>/);
+  assert.match(html, /<meta name="theme-color" content="#faf9f5"\/>/);
   assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"\/>/);
   assert.match(html, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png" sizes="180x180"\/>/);
   const homeJsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1] ?? "null");
@@ -122,6 +125,8 @@ test("jobs HTML contains one 36-job server page and stays below the payload ceil
   const uniqueDetailLinks = new Set(detailLinks);
 
   assert.equal(uniqueDetailLinks.size, 36, "only the first 36 job records should be serialized");
+  assert.equal((html.match(/class="preview-trigger"[^>]*aria-haspopup="dialog"[^>]*aria-label="Quick view of /g) ?? []).length, 36);
+  assert.doesNotMatch(html, /class="job-preview"/, "only construct preview details after a listing is chosen");
   assert.match(html, /Results load 36 at a time/);
   const companyGroupCount = (html.match(/class="company-job-group"/g) ?? []).length;
   assert.ok(companyGroupCount > 0 && companyGroupCount <= 36);

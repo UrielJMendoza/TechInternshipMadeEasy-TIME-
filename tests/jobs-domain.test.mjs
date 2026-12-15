@@ -1051,3 +1051,34 @@ test("empty searches suggest only productive changes and preserve visa filters a
     }
   }
 });
+
+test("comparison preserves the chosen side across filters and ID changes, without repeating a job", () => {
+  const a = { job: personalJob };
+  const b = { job: { id: "job_2", legacyIds: ["job_previous"] } };
+  const c = { job: { id: "job_3" } };
+  const visible = [a, b, c];
+  assert.deepEqual(tracker.comparisonPair(visible, []), [a, b]);
+  assert.deepEqual(tracker.comparisonPair(visible, ["job_previous", "job_3"]), [b, c]);
+  assert.deepEqual(tracker.comparisonPair([b, c], ["gone", "job_2"]), [c, b]);
+  assert.deepEqual(tracker.comparisonPair(visible, ["job_previous", "job_2"]), [b, a]);
+  assert.equal(tracker.comparisonPair([a], []), null);
+});
+
+test("comparison distinguishes reported restrictions from confirmed sponsorship and preserves calendar dates", () => {
+  const workflow = { status: "applied", note: "Private", followUp: "2027-03-09", appliedOn: "2027-02-28" };
+  const job = { id: "job_1", compensation: "$20 per hour", deadline: "2027-03-14", listedRestriction: "No sponsorship" };
+  const facts = tracker.comparisonFacts({ job, workflow }, ["job_1"]);
+  assert.equal(facts.Availability, "No longer in feed");
+  assert.equal(facts.Pay, "$20 per hour");
+  assert.equal(facts["Visa support"], "No sponsorship (reported by source)");
+  assert.equal(tracker.visaLabel({ ...job, sponsorship: "Confirmed" }), "Confirmed");
+  assert.equal(facts["Apply by"], "Mar 14, 2027");
+  assert.equal(facts["Follow-up"], "Mar 9, 2027");
+  assert.equal(facts["Applied on"], "Feb 28, 2027");
+  assert.ok(!JSON.stringify(facts).includes("Private"));
+  const personal = tracker.comparisonFacts({ job: personalJob, workflow }, []);
+  assert.equal(personal.Location, personalJob.location);
+  assert.equal(personal.Pay, undefined);
+  assert.equal(personal["Visa support"], undefined);
+  assert.equal(tracker.trackerDate("unknown"), "");
+});

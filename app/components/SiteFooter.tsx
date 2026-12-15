@@ -14,6 +14,7 @@ export function SiteFooter() {
         <a href="/saved">Application tracker</a>
         <a href="/how-it-works">How it works</a>
         <a href="/feed.xml">RSS feed</a>
+        <a href="/resume-match">Résumé match</a>
         <a href="/alerts">Job alerts</a>
       </nav>
     </footer>

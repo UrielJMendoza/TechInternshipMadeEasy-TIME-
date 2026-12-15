@@ -156,3 +156,5 @@
 @media (max-width: 560px) {
   .campus .home-shortcuts .daily-link { display: none; }
 }
+.match-entry { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 670; color: #214abf; margin-block: 18px; }
+.match-entry:hover { text-decoration: underline; }

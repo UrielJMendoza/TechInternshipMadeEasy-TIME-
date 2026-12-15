@@ -237,6 +237,8 @@ test("job details keep the filtered return path and reject external return targe
     /class="back-link" href="\/jobs\?q=software&amp;remote=true#listing-job_[a-f0-9]+"/,
   );
   assert.match(detail, /Back to job results/);
+  assert.match(detail, /Match your résumé to this role/);
+  assert.ok(detail.includes('/resume-match?job=' + detailHref.split('/jobs/')[1].split('?')[0]));
 
   const jobId = detailHref.match(/\/jobs\/(job_[a-f0-9]+)/)?.[1];
   assert.ok(jobId);
@@ -292,6 +294,7 @@ test("crawl metadata stays canonical and missing routes return a real 404", asyn
   assert.equal(sitemapResponse.status, 200);
   assert.match(sitemapResponse.headers.get("content-type") ?? "", /^application\/xml\b/i);
   const sitemap = await sitemapResponse.text();
+  assert.ok(sitemap.includes("<loc>https://timley.dev/resume-match</loc>"));
   assert.match(sitemap, /<loc>https:\/\/timley\.dev<\/loc>/);
   assert.match(sitemap, /<loc>https:\/\/timley\.dev\/jobs<\/loc>/);
   assert.doesNotMatch(sitemap, /\/saved<\/loc>/);
@@ -585,4 +588,11 @@ test("daily picks are discoverable without exposing personal data in the server 
   assert.match(today, /<h1>Your daily picks<\/h1>/);
   assert.match(today, /rel="canonical" href="https:\/\/timley\.dev\/today"/);
   assert.doesNotMatch(today, /credential_key|token_hash|timley:daily:v1/);
+});
+
+test("résumé match publishes a single canonical page and initializes private fields in the browser", async () => {
+  const html = await htmlFor("/resume-match?job=invalid");
+  assert.ok(html.includes('<link rel="canonical" href="https://timley.dev/resume-match"'));
+  assert.match(html, /<h1>Résumé match/);
+  assert.doesNotMatch(html, /<textarea|<form class="match-editor"/);
 });

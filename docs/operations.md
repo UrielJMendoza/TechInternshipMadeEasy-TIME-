@@ -77,3 +77,20 @@ The `passkey_matches` migration and the `matches` Edge Function are independent 
 A passkey identifies one account. A synced passkey can sign in on another device. There is no email recovery. Sign-out revokes one session. Deleting an account removes the synced preferences and all sessions. Device-local data and the passkey in the password manager remain separate. Allow public key creation and authentication only on the same origin.
 
 For release verification use a temporary browser and a virtual authenticator on the production domain. Create a passkey, save new filters, sign out, sign back in, check the synced filters, and delete that temporary account. Check that cross-origin and unauthenticated updates fail. Never use a real job application to test submission. Use a local form with a prevented submit event and count confirmations.
+
+## Application prep price research
+
+After downloading a non-example brief, students can answer one optional question about paying $5 per month for résumé matching and interview prep. The feature is free. There is no checkout, enrollment or payment. Dismissal sends nothing. A local flag suppresses the question after a successful answer or dismissal when browser storage works.
+
+The website accepts a single fixed choice at `POST /api/prep-feedback` with a 64-byte JSON limit, no cookie dependency and a same-origin check. The migration `20261215061840_prep_price_feedback.sql` adds a public write-only RPC backed by a private function with a fixed search path. It stores only hourly totals. Read these with the project's trusted SQL editor.
+
+```sql
+select coalesce(sum(interested), 0) as yes,
+       coalesce(sum(unsure), 0) as maybe,
+       coalesce(sum(free_only), 0) as no
+from public.prep_price_feedback
+where hour_bucket >= date_trunc('hour', now()) - interval '28 days'
+  and hour_bucket < date_trunc('hour', now());
+```
+
+These self-selected responses cover the last 672 complete hours. The poll has no unique visitor count. The RPC accepts at most 300 votes per hour across all callers. Repeats and direct API writes are possible. Treat the numbers as a signal for follow-up research. They cannot establish conversion, retention or revenue. If the service is unavailable the student can retry or dismiss. Test the interface with a mocked endpoint and verify successful database writes only inside a rolled-back transaction.

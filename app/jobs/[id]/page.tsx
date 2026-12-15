@@ -133,6 +133,9 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
                 <span><strong>Set up application autofill</strong>Reuse your contact info, links and education. Review and submit on the employer’s site.</span>
                 <Icon name="outbound" />
               </a>
+              <a className="match-entry" href={"/resume-match?job=" + encodeURIComponent(job.id)}>
+                <Icon name="check" /> Match your résumé to this role <Icon name="arrow" size={16} />
+              </a>
               <h2>Before you apply</h2>
               <ul>
                 {job.eligibilityNeedsReview ? <li>The discovery source lists this as an early-career opportunity. Timley has not confirmed the qualifying graduate or experience requirements; check them with the employer.</li> : null}

@@ -19,6 +19,12 @@ At `/today` students can choose a role type, field, keyword, location and remote
 
 The same-origin `/api/matches` route keeps the opaque session in a secure HTTP-only cookie. The matches Edge Function verifies WebAuthn for `https://timley.dev` and stores public credentials, counters, preferences and hashed sessions in dedicated tables. See [operations](docs/operations.md#daily-picks) for deployment and verification.
 
+## Résumé match
+
+At [Résumé match](https://timley.dev/resume-match), paste an employer description and résumé or open the tool from a listing. Timley preloads available public text from the listing ID. Check the employer page for missing details. The browser compares whole terms, shows the supporting lines and prepares editable examples and interview prompts. The text file export contains the selected examples and notes. A skill mention is a prompt to check the source wording, never a prediction of hiring success.
+
+Only a deliberate opt-in saves the résumé on the device. Choose **Forget saved résumé** to remove that copy. No text goes to a model, API or passkey account. An optional post-download [price survey](docs/operations.md#application-prep-price-research) sends only a fixed choice. Future feature briefs are available for [Gemini 4 Neon](docs/prompts/gemini-4-neon.md) and [Opus 5.5](docs/prompts/opus-5-5.md).
+
 ## Application tracker
 
 **My jobs** at `/saved` combines public listings and jobs added by hand. Opening an employer site never marks a job as applied. Students confirm the application themselves, then can correct the date, adjust the stage, search notes or download a calendar reminder. Only public listing IDs are sent to the refresh API. Tracker data stays in the current browser and clearing site data removes it. The CSV export includes all tracked jobs and omits private notes unless selected.

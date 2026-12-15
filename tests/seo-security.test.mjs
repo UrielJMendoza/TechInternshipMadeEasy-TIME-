@@ -366,3 +366,75 @@ test("daily account requests reject foreign origins and missing sessions before 
   }
   assert.deepEqual(await (await call("read")).json(), { preferences: null });
 });
+
+const { compareResume, bulletTip, prepQuestions } = await import(await moduleUrl("../lib/resume-match.ts"));
+
+test("résumé comparisons recognize whole terms and aliases and show verifiable examples", () => {
+  const line = "Built an AWS dashboard using React.js for 75 students.";
+  const result = compareResume(
+    "Amazon Web Services and ReactJS. Java, SQL, C++, C#, .NET and Git.",
+    "Skills: AWS, JavaScript, NoSQL, GitHub, C++ and dotnet\n• " + line,
+  );
+  assert.deepEqual(result.matched.map(s => s.name), ["C++", ".NET", "React", "AWS"]);
+  assert.deepEqual(result.missing.map(s => s.name), ["Java", "C#", "SQL", "Git"]);
+  assert.equal(result.matched.at(-1).evidence, line);
+  assert.equal(result.matched.at(-1).posting, "Amazon Web Services and ReactJS.");
+  assert.equal(result.highlights.length, 1);
+  assert.equal(result.highlights[0].text, line);
+  assert.match(bulletTip(line), /action and a measure/);
+  assert.match(bulletTip("Built a dashboard"), /who benefited/);
+  assert.match(bulletTip("Dashboard"), /action verb/);
+});
+
+test("custom skills are literal, bounded and deduplicated, and interview practice has a fallback", () => {
+  const result = compareResume("Event sourcing, k8s, C++", "Managed event sourcing projects",
+    "Event sourcing, EVENT SOURCING, K8s, .*, extra");
+  assert.deepEqual(result.matched.map(s => s.name), ["Event sourcing"]);
+  assert.deepEqual(result.missing.map(s => s.name), ["C++", "Kubernetes"]);
+  assert.match(prepQuestions(result)[0], /Event sourcing/);
+  assert.match(prepQuestions(result)[1], /C\+\+/);
+  const extras = Array.from({ length: 15 }, (_, i) => "custom" + i).join(",");
+  assert.equal(compareResume(extras, "", extras).missing.length, 12);
+  const empty = compareResume("General duties", "Example experience");
+  assert.deepEqual(empty, { matched: [], missing: [], highlights: [] });
+  assert.match(prepQuestions(empty)[0], /Which project/);
+});
+
+test("price research only forwards one validated answer and fails closed if the counter is unavailable", async t => {
+  const { POST } = await import(await moduleUrl("../app/api/prep-feedback/route.ts", {
+    "@/lib/http/bounded-json": await moduleUrl("../lib/http/bounded-json.ts"),
+    "@/lib/http/request-guards": await moduleUrl("../lib/http/request-guards.ts"),
+    "@/lib/supabase/public-config": "data:text/javascript,export const SUPABASE_URL='https://test.invalid'%2C SUPABASE_PUBLISHABLE_KEY='test'",
+  }));
+  const origin = "https://timley.dev";
+  const call = (body, source = origin, type = "application/json") => POST(new Request(origin + "/api/prep-feedback", {
+    method: "POST", headers: { Origin: source, "Content-Type": type, Cookie: "session=not-for-the-survey" },
+    body: JSON.stringify(body),
+  }));
+  const send = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  assert.equal((await call({ answer: "yes" }, "https://test.invalid")).status, 403);
+  assert.equal((await call({ answer: "yes" }, "")).status, 403);
+  assert.equal((await call({ answer: "yes" }, origin, "text/plain")).status, 415);
+  for (const invalid of [{ answer: "yes", text: "private" }, null, {}, { answer: "x".repeat(65) }, { answer: 1 }]) {
+    assert.equal((await call(invalid)).status, 400);
+  }
+  assert.equal(send.mock.callCount(), 0);
+  for (const answer of ["yes", "maybe", "no"]) {
+    const response = await call({ answer });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const [url, init] = send.mock.calls.at(-1).arguments;
+    assert.equal(url, "https://test.invalid/rest/v1/rpc/prep_price_vote");
+    assert.deepEqual(JSON.parse(init.body), { answer });
+    assert.equal(new Headers(init.headers).has("cookie"), false);
+  }
+  send.mock.mockImplementation(async () => new Response(null, { status: 429 }));
+  assert.equal((await call({ answer: "yes" })).status, 503);
+});
+
+test("a contact link, address or hyphenated alias is not résumé evidence", () => {
+  const compare = cv => compareResume("GitHub, Python, SQL, quality assurance and SEO", cv);
+  const result = compare("github.com/python/student · https://example.org/sql · seo@example.org · private-qa");
+  assert.deepEqual(result.matched, []);
+  assert.equal(compare("Built a QA process for classroom hardware").matched[0].name, "Quality assurance");
+});

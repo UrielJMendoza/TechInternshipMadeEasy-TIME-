@@ -183,6 +183,7 @@ function Workspace() {
       </section>
       <a className="pick-shortcut" href="/saved"><Icon name="bookmark" /> My jobs ({jobs.length}) <Icon name="arrow" /></a>
       <FollowUps compact />
+      <a className="pick-shortcut" href="/resume-match"><Icon name="check" /> Résumé match <Icon name="arrow" /></a>
       <a className="pick-shortcut" href="/autofill"><Icon name="sparkle" /> Application autofill <Icon name="arrow" /></a>
     </aside>
   </div>;

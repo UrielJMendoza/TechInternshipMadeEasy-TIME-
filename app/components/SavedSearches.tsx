@@ -1,12 +1,10 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { decodeSearches as decode, MAX_SEARCHES as maxSearches, SEARCHES_KEY as key, searchLabel } from "@/lib/inbox";
 import { Icon } from "./Icon";
 
-const key = "timley:searches:v1";
 const change = "timley-searches-change";
-const maxSearches = 12;
-const fields = new Set(["q", "company", "location", "major", "niche", "level", "term", "fresh", "remote", "sponsorship", "unrestricted", "source"]);
 
 function subscribe(notify: () => void) {
   window.addEventListener("storage", notify);
@@ -22,20 +20,13 @@ function read() {
   catch { return "[]"; }
 }
 
-function decode(raw: string): string[] {
-  try {
-    const data: unknown = JSON.parse(raw);
-    if (!Array.isArray(data)) return [];
-    return data.slice(0, maxSearches).filter((query) => {
-      if (typeof query !== "string" || !query || query.length > 4096) return false;
-      const params = new URLSearchParams(query);
-      return params.toString() === query && Array.from(params.keys()).every(field => fields.has(field));
-    });
-  } catch { return []; }
+/** Saved search query strings, newest first, shared by every tab. */
+export function useSavedSearchList(): string[] {
+  return decode(useSyncExternalStore(subscribe, read, () => "[]"));
 }
 
 function useSearches() {
-  const saved = decode(useSyncExternalStore(subscribe, read, () => "[]"));
+  const saved = useSavedSearchList();
   const [message, setMessage] = useState("");
 
   function toggle(query: string) {
@@ -48,7 +39,7 @@ function useSearches() {
     try {
       localStorage.setItem(key, JSON.stringify(removing ? current.filter(item => item !== query) : [query, ...current]));
       window.dispatchEvent(new Event(change));
-      setMessage(removing ? "Search removed." : "Saved on this browser. Find it on Home and My jobs.");
+      setMessage(removing ? "Search removed." : "Saved on this browser. Find it on Home, My jobs and your inbox.");
     } catch {
       setMessage("Enable browser storage to save searches.");
     }
@@ -69,27 +60,19 @@ export function SaveSearch({ query }: { query: string }) {
   );
 }
 
-const labels: Record<string, string> = {
-  remote: "Remote", sponsorship: "Visa support", unrestricted: "Hide sponsorship limits", fresh: "New in 24 h",
-};
-
-function searchLabel(params: URLSearchParams) {
-  return Array.from(params, ([name, value]) => {
-    if (name === "q" || name === "company" || name === "location") return value;
-    return labels[name] ?? (value.charAt(0).toUpperCase() + value.slice(1)).replaceAll("-", " ");
-  }).join(" · ");
-}
-
 export function SavedSearches({ compact = false }: { compact?: boolean }) {
   const { saved, message, toggle } = useSearches();
   if (!saved.length) return null;
   return (
     <section className="saved-searches" aria-label="Saved searches">
-      <h2>Saved searches</h2>
+      <div className="saved-searches-head">
+        <h2>Saved searches</h2>
+        <a className="text-link inbox-link" href="/inbox"><Icon name="bell" size={16} />New since last check</a>
+      </div>
       <ul>
         {saved.slice(0, compact ? 3 : maxSearches).map(query => {
           const params = new URLSearchParams(query);
-          const label = searchLabel(params);
+          const label = searchLabel(query);
           const fresh = params.has("fresh");
           params.set("fresh", "true");
           return <li key={query}>

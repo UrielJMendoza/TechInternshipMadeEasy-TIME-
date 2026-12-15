@@ -18,6 +18,7 @@ export default function TodayPage() {
           <div className="sunrise" aria-hidden="true"><i /><b /><span /></div>
           <h1>Your daily picks</h1>
           <p>Five at a time. Save what fits and skip the rest.</p>
+          <a className="hero-inbox-link" href="/inbox">Or see what’s new since your last check <span aria-hidden="true">→</span></a>
         </section>
         <Daily />
       </div>

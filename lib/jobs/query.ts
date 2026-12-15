@@ -1,6 +1,7 @@
 export {
   InvalidCursorError,
   buildJobsUrl,
+  decodeDiscoveryCursor,
   decodeJobCursor,
   encodeJobCursor,
   getFeedStats,
@@ -10,12 +11,14 @@ export {
   getSourceHealth,
   parseFilters,
   parseJobFilters,
+  queryDiscoveredSince,
   queryJobs,
   serializeFilters,
   serializeJobFilters,
 } from "./index";
 
 export type {
+  DiscoveryPage,
   FeedStats,
   FeedStatsOptions,
   GetJobOptions,

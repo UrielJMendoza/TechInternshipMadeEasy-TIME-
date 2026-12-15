@@ -1982,6 +1982,171 @@ export function getNewestFoundJobs(
   return { items, asOf };
 }
 
+/** The longest gap the "new since my last visit" inbox will catch up on. */
+export const CATCH_UP_DAYS = 7;
+/** With no new discovery for this long, the served data may lag the sources. */
+export const QUIET_FEED_HOURS = 48;
+const DISCOVERY_CURSOR_TAG = "d1";
+
+export type DiscoveryFreshness = "current" | "fallback" | "quiet";
+
+export type DiscoveryPage = {
+  items: JobListItem[];
+  nextCursor: string | null;
+  total: number;
+  asOf: string;
+  /** Discoveries up to this time are in the data that answered the request. */
+  coveredThrough: string;
+  /** Newest discovery time in the whole public feed, for staleness checks. */
+  latestFoundAt: string | null;
+  freshness: DiscoveryFreshness;
+  /** The effective lower bound (exclusive) after the catch-up clamp. */
+  since: string;
+  clamped: boolean;
+  filters: JobFilters;
+};
+
+type DiscoveryCursor = {
+  asOf: string;
+  revision: string;
+  since: string;
+  filtersKey: string;
+  firstSeenAt: string;
+  id: string;
+};
+
+const LATEST_FOUND_CACHE = new WeakMap<DemoSnapshot, string | null>();
+
+function latestFoundAt(snapshot: DemoSnapshot): string | null {
+  if (LATEST_FOUND_CACHE.has(snapshot)) return LATEST_FOUND_CACHE.get(snapshot) ?? null;
+  let latest: string | null = null;
+  for (const job of snapshot.jobs) {
+    if (job.active && job.firstSeenAt <= snapshot.asOf && isPubliclyEligible(job) &&
+      (!latest || job.firstSeenAt > latest)) latest = job.firstSeenAt;
+  }
+  LATEST_FOUND_CACHE.set(snapshot, latest);
+  return latest;
+}
+
+function encodeDiscoveryCursor(cursor: DiscoveryCursor): string {
+  return encodeBase64Url(JSON.stringify([
+    DISCOVERY_CURSOR_TAG, cursor.asOf, cursor.revision, cursor.since,
+    cursor.filtersKey, cursor.firstSeenAt, cursor.id,
+  ]));
+}
+
+export function decodeDiscoveryCursor(value: string): DiscoveryCursor {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(decodeBase64Url(value));
+  } catch {
+    throw new InvalidCursorError();
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 7) throw new InvalidCursorError();
+  const [tag, asOf, revision, since, filtersKey, firstSeenAt, id] = parsed;
+  if (
+    tag !== DISCOVERY_CURSOR_TAG ||
+    !validCanonicalIso(asOf) || !validCanonicalIso(since) || !validCanonicalIso(firstSeenAt) ||
+    typeof revision !== "string" || !/^[a-f0-9]{16}$/.test(revision) ||
+    typeof filtersKey !== "string" || filtersKey.length > 600 ||
+    typeof id !== "string" || id.length < 1 || id.length > 128
+  ) {
+    throw new InvalidCursorError();
+  }
+  return { asOf, revision, since, filtersKey, firstSeenAt, id };
+}
+
+/** Newest discovery first; the ID breaks ties so pages never skip or repeat. */
+function compareDiscovery(a: { firstSeenAt: string; id: string }, b: { firstSeenAt: string; id: string }) {
+  if (a.firstSeenAt !== b.firstSeenAt) return a.firstSeenAt > b.firstSeenAt ? -1 : 1;
+  return lexicalCompare(a.id, b.id);
+}
+
+/**
+ * Roles Timley first discovered after `since`, newest discovery first. Only
+ * discovery time counts: a corrected posting date never makes a role new.
+ * The rolling `fresh` filter is ignored because the window replaces it.
+ */
+export function queryDiscoveredSince(
+  filtersInput: FilterInput,
+  options: {
+    since?: string | null;
+    days?: number;
+    cursor?: string | null;
+    limit?: number;
+    now?: string | Date;
+    snapshot?: DemoSnapshot;
+  } = {},
+): DiscoveryPage {
+  const filters = { ...parseFilters(filtersInput), fresh: false };
+  const filtersKey = serializeFilters(filters);
+  const limit = normalizeLimit(options.limit ?? MAX_PAGE_SIZE);
+  const now = canonicalTimestamp(options.now ?? new Date(), "now");
+  const cursor = options.cursor ? decodeDiscoveryCursor(options.cursor) : null;
+  if (cursor && cursor.filtersKey !== filtersKey) {
+    throw new InvalidCursorError("The cursor does not belong to these filters");
+  }
+  const snapshot = options.snapshot ??
+    resolveSnapshot(cursor?.asOf ?? getDemoSnapshotAt(now), now);
+  const revision = getSnapshotRevision(snapshot);
+  if (cursor && (cursor.asOf !== snapshot.asOf || cursor.revision !== revision)) {
+    throw new InvalidCursorError("The jobs changed since this page was loaded");
+  }
+  const coveredThrough = snapshot.fallbackCapturedAt && snapshot.fallbackCapturedAt < snapshot.asOf
+    ? snapshot.fallbackCapturedAt
+    : snapshot.asOf;
+  const floor = new Date(Date.parse(coveredThrough) - CATCH_UP_DAYS * DAY_MS).toISOString();
+  let requested: string;
+  if (cursor) requested = cursor.since;
+  else if (options.since) requested = canonicalTimestamp(options.since, "since");
+  else {
+    const days = options.days ?? 1;
+    if (!Number.isInteger(days) || days < 1 || days > CATCH_UP_DAYS) {
+      throw new RangeError(`days must be an integer between 1 and ${CATCH_UP_DAYS}`);
+    }
+    requested = new Date(Date.parse(coveredThrough) - days * DAY_MS).toISOString();
+  }
+  const clamped = requested < floor;
+  const since = clamped ? floor : requested > coveredThrough ? coveredThrough : requested;
+  const latest = latestFoundAt(snapshot);
+  const freshness: DiscoveryFreshness = snapshot.fallbackCapturedAt
+    ? "fallback"
+    : !latest || Date.parse(snapshot.asOf) - Date.parse(latest) > QUIET_FEED_HOURS * HOUR_MS
+      ? "quiet"
+      : "current";
+
+  const matching = snapshot.jobs
+    .filter((job) =>
+      job.active &&
+      job.firstSeenAt > since &&
+      job.firstSeenAt <= coveredThrough &&
+      isPubliclyEligible(job) &&
+      matchesFilters(job, filters, now),
+    )
+    .sort(compareDiscovery);
+  const remaining = cursor
+    ? matching.filter((job) => compareDiscovery(job, cursor) > 0)
+    : matching;
+  const pageJobs = remaining.slice(0, limit);
+  const last = pageJobs.at(-1);
+  return {
+    items: pageJobs.map((job) => toListItem(job, now)),
+    nextCursor: remaining.length > limit && last
+      ? encodeDiscoveryCursor({
+        asOf: snapshot.asOf, revision, since, filtersKey, firstSeenAt: last.firstSeenAt, id: last.id,
+      })
+      : null,
+    total: matching.length,
+    asOf: snapshot.asOf,
+    coveredThrough,
+    latestFoundAt: latest,
+    freshness,
+    since,
+    clamped,
+    filters,
+  };
+}
+
 export type FeedStatsOptions = {
   asOf?: string | Date;
   now?: string | Date;

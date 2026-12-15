@@ -69,6 +69,7 @@ export default async function Home() {
               : <a href="/jobs?level=internship"><Icon name="briefcase" />Internships</a>}
             <a href="/jobs?remote=true"><Icon name="laptop" />Remote</a>
             <a href="/jobs?level=new-grad"><Icon name="cap" />New grad</a>
+            <a className="daily-link" href="/today"><Icon name="sparkle" /> For you</a>
             <a href="/internships">By field or state <Icon name="arrow" size={15} /></a>
           </nav>
         </div>
@@ -82,6 +83,14 @@ export default async function Home() {
       <HomeFeed latest={newestJobs} />
 
       <PopularCompanyRail companies={popularCompanies} />
+
+      <div className="content-shell home-next daily-next">
+        <div>
+          <h2>Five jobs for you each day</h2>
+          <p>Pick your field and location. Review a few roles at a time and skip what doesn’t fit.</p>
+        </div>
+        <a className="apply" href="/today">Get my picks <Icon name="arrow" /></a>
+      </div>
 
       <div className="content-shell home-next">
         <div>

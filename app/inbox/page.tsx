@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export default function InboxPage() {
   return (
     <main id="main-content">
-      <SiteHeader active="today" />
+      <SiteHeader active="inbox" />
       <div className="content-shell picks-shell">
         <section className="picks-hero inbox-hero">
           <h1>New since your last check</h1>

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { Icon } from "./Icon";
+import { SearchInput } from "./SearchInput";
 import { SaveSearch } from "./SavedSearches";
 import { ShareLink } from "./ShareLink";
 import { JobCard } from "./JobCard";
@@ -13,6 +15,8 @@ type JobsExplorerProps = {
   initialQuery: string;
   total: number;
   termOptions: string[];
+  heading?: string;
+  alternatives?: Array<{ label: string; href: string; total: number }>;
   majorOptions: Array<{
     id: JobFilters["major"];
     label: string;
@@ -57,7 +61,10 @@ export function JobsExplorer({
   total,
   majorOptions,
   termOptions,
+  heading,
+  alternatives = [],
 }: JobsExplorerProps) {
+  const form = useRef<HTMLFormElement>(null);
   const [jobs, setJobs] = useState(initialJobs);
   const [cursor, setCursor] = useState<string | null>(initialCursor);
   const [totalCount, setTotalCount] = useState(total);
@@ -66,7 +73,7 @@ export function JobsExplorer({
   const [paginationStatus, setPaginationStatus] = useState("");
   const [major, setMajor] = useState<JobFilters["major"]>(initialFilters.major);
   const [niche, setNiche] = useState(initialFilters.niche);
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [collapsedCompanyGroups, setCollapsedCompanyGroups] = useState<Set<string>>(
     () => new Set(),
   );
@@ -111,20 +118,23 @@ export function JobsExplorer({
     const params = new URLSearchParams(initialQuery);
     params.delete(key);
     if (key === "major") params.delete("niche");
-    const label = key === "sponsorship" ? "Confirmed sponsorship" : key === "unrestricted" ? "Hide sponsorship limits" : key === "remote" ? "Remote" : key === "fresh" ? "New in 24 h" : String(value).replace(/-/g," ");
+    const labels: Record<string, string> = {
+      sponsorship: "Confirmed sponsorship", unrestricted: "Hide sponsorship limits", remote: "Remote", fresh: "New in 24 h",
+      level: value === "new-grad" ? "New grad" : "Internship",
+      major: majorOptions.find(item => item.id === value)?.label ?? "",
+      niche: majorOptions.find(item => item.id === initialFilters.major)?.niches.find(item => item.id === value)?.label ?? "",
+    };
+    const label = labels[key] || String(value).replace(/-/g, " ");
     return [{key,label,href:params.size ? `/jobs?${params}` : "/jobs"}];
   });
-  const activeAdvancedFilterCount = [
-    Boolean(initialFilters.term),
-    Boolean(initialFilters.location),
-    initialFilters.major !== "all",
-    initialFilters.niche !== "all",
-    initialFilters.remote,
-    initialFilters.sponsorship,
-    initialFilters.unrestricted,
-    Boolean(initialFilters.company),
-    Boolean(initialFilters.source),
-  ].filter(Boolean).length;
+  const [extraCount, setExtraCount] = useState(() =>
+    [initialFilters.term, initialFilters.remote, initialFilters.sponsorship, initialFilters.unrestricted].filter(Boolean).length);
+  const activeAdvancedFilterCount = extraCount + Number(major !== "all") + Number(niche !== "all");
+  function countExtras() {
+    if (!form.current) return;
+    const selected = new FormData(form.current);
+    setExtraCount(["term", "remote", "sponsorship", "unrestricted"].filter(name => selected.get(name)).length);
+  }
   const hasActiveFilters = Boolean(
     initialFilters.q ||
     initialFilters.company ||
@@ -215,28 +225,38 @@ export function JobsExplorer({
     }
   }
 
-  function cleanSubmission(event: FormEvent<HTMLFormElement>) {
-    for (const field of Array.from(event.currentTarget.elements)) {
-      if (
-        (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) &&
-        field.name &&
-        field.value.trim() === ""
-      ) {
-        field.disabled = true;
-      }
+  // Level links also work without JS. On an ordinary click, keep edits the
+  // student has made to the search fields since the results last loaded.
+  function submit(event: FormEvent<HTMLFormElement> | MouseEvent<HTMLAnchorElement>) {
+    if (!form.current) return;
+    const params = new URLSearchParams();
+    for (const [key, value] of new FormData(form.current)) {
+      if (typeof value === "string" && value.trim()) params.set(key, value.trim());
     }
+    if ("button" in event) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      const link = event.currentTarget;
+      const key = link.classList.contains("fresh-toggle") ? "fresh" : "level";
+      const next = new URL(link.href).searchParams.get(key);
+      if (next) params.set(key, next);
+      else params.delete(key);
+    }
+    event.preventDefault();
+    window.location.assign(params.size ? "/jobs?" + params : "/jobs");
   }
 
   return (
     <>
       <section className="filters-panel" aria-label="Job filters">
+        {heading && <h1>{heading}</h1>}
         <div className="level-tabs" aria-label="Role level">
-          <a className={initialFilters.level === "all" ? "selected" : undefined} href={levelHref("all")} aria-current={initialFilters.level === "all" ? "page" : undefined}>All</a>
-          <a className={initialFilters.level === "internship" ? "selected" : undefined} href={levelHref("internship")} aria-current={initialFilters.level === "internship" ? "page" : undefined}>Internships</a>
-          <a className={initialFilters.level === "new-grad" ? "selected" : undefined} href={levelHref("new-grad")} aria-current={initialFilters.level === "new-grad" ? "page" : undefined}>New grad</a>
+          <a onClick={submit} className={initialFilters.level === "all" ? "selected" : undefined} href={levelHref("all")} aria-current={initialFilters.level === "all" ? "page" : undefined}>All</a>
+          <a onClick={submit} className={initialFilters.level === "internship" ? "selected" : undefined} href={levelHref("internship")} aria-current={initialFilters.level === "internship" ? "page" : undefined}>Internships</a>
+          <a onClick={submit} className={initialFilters.level === "new-grad" ? "selected" : undefined} href={levelHref("new-grad")} aria-current={initialFilters.level === "new-grad" ? "page" : undefined}>New grad</a>
           <a
             className={`fresh-toggle${initialFilters.fresh ? " selected" : ""}`}
             href={freshHref()}
+            onClick={submit}
             aria-current={initialFilters.fresh ? "true" : undefined}
             title="Listings Timley found in the last 24 hours"
           >
@@ -244,33 +264,28 @@ export function JobsExplorer({
           </a>
         </div>
 
-        <form className="filter-form" action="/jobs" method="get" onSubmit={cleanSubmission}>
+        <form className="filter-form" action="/jobs" method="get" ref={form} onSubmit={submit}>
           {initialFilters.level !== "all" && <input type="hidden" name="level" value={initialFilters.level} />}
           {initialFilters.company && <input type="hidden" name="company" value={initialFilters.company} />}
           {initialFilters.source && <input type="hidden" name="source" value={initialFilters.source} />}
           {initialFilters.fresh && <input type="hidden" name="fresh" value="true" />}
-          <label className="filter-field search-field">
-            <span className="field-label">Search</span>
-            <input name="q" defaultValue={initialFilters.q} placeholder="Title, company, location, or keyword" autoComplete="off" />
-          </label>
+          <SearchInput field="q" initial={initialFilters.q} />
+          <SearchInput field="location" initial={initialFilters.location} />
           <button
             className="mobile-filter-toggle"
             type="button"
-            aria-expanded={mobileFiltersOpen}
-            aria-controls="mobile-job-filters"
-            onClick={() => setMobileFiltersOpen((open) => !open)}
+            aria-expanded={filtersOpen}
+            aria-controls="job-filters"
+            onClick={() => setFiltersOpen((open) => !open)}
           >
             <span>Filters ({activeAdvancedFilterCount})</span>
-            <span aria-hidden="true">{mobileFiltersOpen ? "−" : "+"}</span>
+            <Icon name={filtersOpen ? "close" : "filters"} />
           </button>
+          <button className="filter-submit" type="submit">Search <Icon name="search" size={18} /></button>
           <div
-            className={`advanced-filters${mobileFiltersOpen ? " is-open" : ""}`}
-            id="mobile-job-filters"
+            className={`advanced-filters${filtersOpen ? " is-open" : ""}`}
+            id="job-filters"
           >
-            <label className="filter-field location-field">
-              <span className="field-label">Location</span>
-              <input name="location" defaultValue={initialFilters.location} placeholder="City or state" autoComplete="address-level2" />
-            </label>
             <label className="filter-field major-field">
               <span className="field-label">Major</span>
               <select
@@ -305,47 +320,29 @@ export function JobsExplorer({
             </label>
             <label className="filter-field term-field">
               <span className="field-label">Term in title</span>
-              <select name="term" defaultValue={initialFilters.term}>
+              <select name="term" defaultValue={initialFilters.term} onChange={countExtras}>
                 <option value="">Any term</option>
                 {[...new Set([...termOptions, initialFilters.term])].filter(Boolean).map(term =>
                   <option key={term} value={term}>{term.charAt(0).toUpperCase() + term.slice(1).replace("-", " ")}</option>
                 )}
               </select>
             </label>
-            <label className="remote-toggle">
-              <input type="checkbox" name="remote" value="true" defaultChecked={initialFilters.remote} />
-              <span aria-hidden="true" />
-              Remote
-            </label>
-            <details className="more-filters">
-              <summary>More filters <span aria-hidden="true">＋</span></summary>
-              <div className="more-menu">
-                <div className="more-menu-heading">
-                  <strong>More filters</strong>
-                  <span>Visa support</span>
-                </div>
-                <label className="menu-check" htmlFor="sponsorship-filter" aria-label="Confirmed sponsorship">
-                  <input id="sponsorship-filter" type="checkbox" name="sponsorship" value="true" defaultChecked={initialFilters.sponsorship} />
-                  <span>
-                    <strong>Confirmed sponsorship</strong>
-                    <small>Only roles that explicitly confirm it</small>
-                  </span>
-                </label>
-                <label className="menu-check" htmlFor="unrestricted-filter" aria-label="Hide sponsorship limits">
-                  <input id="unrestricted-filter" type="checkbox" name="unrestricted" value="true" defaultChecked={initialFilters.unrestricted} />
-                  <span>
-                    <strong>Hide sponsorship limits</strong>
-                    <small>Skip roles listed as no sponsorship or US citizens only</small>
-                  </span>
-                </label>
-                <div className="menu-actions">
-                  <a href="/jobs">Clear all</a>
-                  <button type="submit">Apply filters</button>
-                </div>
-              </div>
-            </details>
+            <div className="search-switches">
+              <label><input type="checkbox" name="remote" value="true" defaultChecked={initialFilters.remote} onChange={countExtras} />
+                <span>Remote only<small>Work from anywhere the employer allows</small></span>
+              </label>
+              <label><input type="checkbox" name="sponsorship" value="true" defaultChecked={initialFilters.sponsorship} onChange={countExtras} />
+                <span>Confirmed sponsorship<small>Only jobs with explicit visa support</small></span>
+              </label>
+              <label><input type="checkbox" name="unrestricted" value="true" defaultChecked={initialFilters.unrestricted} onChange={countExtras} />
+                <span>Hide sponsorship limits<small>Skip roles that rule out sponsorship or require US citizenship</small></span>
+              </label>
+            </div>
+            <div className="filter-actions">
+              <a href="/jobs">Clear all</a>
+              <button type="submit">Apply filters</button>
+            </div>
           </div>
-          <button className="filter-submit" type="submit">Search</button>
         </form>
         {filterChips.length ? <nav className="active-filter-chips" aria-label="Active filters">
           {filterChips.map(chip=><a key={chip.key} href={chip.href} aria-label={`Remove ${chip.label} filter`}>{chip.label} <span aria-hidden="true">×</span></a>)}
@@ -360,9 +357,9 @@ export function JobsExplorer({
             <p>{number(totalCount)} matching opportunities</p>
           </div>
           <div className="results-tools">
+            {initialQuery && <SaveSearch query={initialQuery} />}
             <a className="text-link" href={initialQuery ? `/alerts?search=1&${initialQuery}` : "/alerts"}>Get job alerts</a>
             <ShareLink path={returnPath} title="Jobs on Timley" campaign="search" label="Share search" />
-            {initialQuery && <SaveSearch query={initialQuery} />}
           </div>
         </div>
 
@@ -401,10 +398,22 @@ export function JobsExplorer({
             })}
           </div>
         ) : (
-          <div className="empty-state">
+          <div className="search-empty">
             <h3>No jobs match those filters yet.</h3>
-            <p>Try a broader location or clear one of the extra filters.</p>
-            <a className="button primary" href="/jobs">Clear filters</a>
+            {alternatives.length ? (
+              <>
+                <p>Change one filter to see open roles. The rest of your search stays the same.</p>
+                <div className="nearby-searches">
+                  {alternatives.map(result =>
+                    <a href={result.href} key={result.href}>
+                      <span>{result.label}</span>
+                      <strong>{number(result.total)} {result.total === 1 ? "job" : "jobs"}</strong>
+                      <Icon name="arrow" size={17} />
+                    </a>)}
+                </div>
+              </>
+            ) : <p>Try a shorter search or remove a filter. You can also save this search to check for new openings in your inbox.</p>}
+            <a className="text-link" href="/jobs">Clear filters</a>
           </div>
         )}
 

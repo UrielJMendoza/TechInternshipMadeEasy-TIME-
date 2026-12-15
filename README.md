@@ -13,6 +13,12 @@ A free internship and new-graduate job feed at [timley.dev](https://timley.dev).
 - `proxy.ts` issues a per-request CSP nonce for pages (not `middleware.ts`, which Vercel would build as a separate Edge function); `vercel.json` sets HSTS and related response headers. State-changing API routes reject cross-site requests and require a JSON body.
 - Pages publish canonical URLs, share cards, a web app manifest and escaped JSON-LD (`lib/seo/structured-data.ts`). `JobPosting` markup is emitted only when the page shows a verified employer description and an unambiguous US location; other listings get breadcrumbs only, so the site never publishes job markup that search-engine policies would reject.
 
+## Search and navigation
+
+Home and All jobs share job title, company and location suggestions. Focusing a field loads one bounded public directory from `/api/jobs/suggestions` with no query or referrer. Matching runs locally as the student types. Arrow keys and Enter select a suggestion, Escape closes it, and an ordinary search still works if suggestions are unavailable. Switching role level keeps edits to the current form. Searches with no results can show up to three alternative filters and the matching counts from the same snapshot. These suggestions keep visa and source constraints in place.
+
+On small screens, the bottom bar connects Home, All jobs, For you, My jobs and Inbox. The Tools menu offers résumé matching, autofill and interview practice. The My jobs count comes from the existing browser tracker. No new personal data is stored.
+
 ## Daily picks and passkeys
 
 At `/today` students can choose a role type, field, keyword, location and remote filter. The page limits each review to five jobs, avoids repeated employers when possible and skips existing saves. Skips expire on the next local calendar day. A passkey is optional and syncs only these five filters. Guests can use the full search and tracker.

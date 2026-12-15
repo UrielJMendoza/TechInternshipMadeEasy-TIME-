@@ -1,8 +1,5 @@
 /* Daily picks */
-.site-header nav a[href="/today"] { color: #2549cb; }
-.site-header nav a[href="/today"].active { box-shadow: inset 0 -2px var(--blue); }
 .home-shortcuts .daily-link { font-weight: 710; color: #2246bd; background: #fff; }
-.home-next.daily-next { border: 1px solid #dbe6fc; background: #f4f8ff; }
 .picks-shell { padding-block: 32px 65px; max-width: 1140px; }
 .picks-hero {
   isolation: isolate; position: relative; overflow: hidden;
@@ -75,9 +72,6 @@
   .pick-account { grid-row: span 3; }
 }
 @media(max-width: 720px) {
-  .site-header nav a[href="/alerts"] { font-size: 0; gap: 0; min-width: 28px; justify-content: center; }
-  .site-header nav a[href="/alerts"] svg { display: block; width: 19px; }
-  .site-header nav { gap: 11px; }
   .picks-shell { padding-top: 16px; }
   .picks-hero { border-radius: 18px; padding: 24px 20px; }
   .picks-hero h1 { font-size: 33px; }
@@ -90,17 +84,6 @@
   .pick-card .job-actions { grid-row: 3; grid-column: 1 / -1; margin-top: 10px; width: 100%; }
   .pick-chips button { padding: 8px 12px; }
   .pick-row { gap: 10px; }
-}
-@media(max-width: 420px) {
-  .site-header nav { gap: 9px; }
-  .site-header nav a { font-size: 12px; }
-  .site-header .brand { font-size: 20px; }
-  .site-header nav a[href="/alerts"] { min-width: 22px; }
-}
-@media(max-width: 360px) {
-  .site-header nav { gap: 7px; }
-  .site-header .brand { font-size: 18px; }
-  .site-header nav a[href="/alerts"] { display: none; }
 }
 .pick-card .job-primary, .pick-card .job-facts { padding: 0; }
 .pick-card .job-facts { display: flex; flex-wrap: wrap; gap: 6px 12px; }

@@ -131,12 +131,14 @@ test("jobs HTML contains one 36-job server page and stays below the payload ceil
     "each visible company section should have its own collapse control",
   );
   assert.match(html, /<button class="mobile-filter-toggle"[^>]*aria-expanded="false"[^>]*><span>Filters \((?:<!-- -->)?0(?:<!-- -->)?\)<\/span>/);
-  assert.match(css, /\.advanced-filters\.is-open\s*\{[^}]*display:\s*grid/s);
-  assert.match(css, /\.more-menu\s*\{\s*position:\s*static/s);
+  const searchCss = await readFile(new URL("../app/jobs/search.css", import.meta.url), "utf8");
+  assert.match(searchCss, /\.advanced-filters\.is-open\s*\{[^}]*display:\s*grid/s);
+  assert.match(html, /id="job-filters"/);
+  assert.ok(html.indexOf('name="location"') < html.indexOf('id="job-filters"'));
   assert.doesNotMatch(
-    css,
-    /\.mobile-filter-toggle\s*\{[^}]*position:\s*(?:fixed|sticky)/s,
-    "the mobile filter disclosure must stay in normal document flow",
+    css + searchCss,
+    /\.(?:mobile-filter-toggle|advanced-filters)[^{]*\{[^}]*position:\s*(?:fixed|sticky|absolute)/s,
+    "filter controls must stay in normal document flow",
   );
   assert.doesNotMatch(html, /Employer posting dates stay separate from discovery dates|Old backfills never appear as new jobs|Newest first · No category boosts/);
   assert.match(html, /4,416(?:<!-- -->)? matching opportunities/);
@@ -654,4 +656,37 @@ test("interview practice room publishes a canonical page, links from My jobs and
   const response = await render("/practice");
   const policy = response.headers.get("content-security-policy") ?? "";
   assert.match(policy, /script-src 'self' 'nonce-[A-Za-z0-9+/=]{16,}'/);
+});
+
+test("primary navigation and student tools are discoverable across the public and private pages", async () => {
+  for (const path of ["/", "/jobs", "/inbox", "/today", "/saved", "/practice", "/resume-match", "/autofill", "/alerts"]) {
+    const html = await htmlFor(path);
+    const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[1] ?? "";
+    for (const url of ["/jobs", "/inbox", "/today", "/saved", "/practice", "/resume-match", "/autofill", "/alerts"]) {
+      assert.ok(header.includes('href="' + url + '"'), path + " links to " + url);
+    }
+    assert.equal((header.match(/aria-current="page"/g) ?? []).length, 1);
+    assert.ok(header.includes('href="' + path + '" aria-current="page"'));
+    assert.doesNotMatch(header, /timley:saved-jobs|timley:inbox/);
+  }
+});
+
+test("suggestions share a small public directory, and no-match pages offer counted search links", async () => {
+  const response = await render("/api/jobs/suggestions");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control"), /public, max-age=600/);
+  const directory = await response.json();
+  assert.deepEqual(Object.keys(directory).sort(), ["companies", "places", "titles"]);
+  assert.ok(directory.titles.length > 0 && directory.titles.length <= 550);
+  assert.ok(directory.companies.length > 0 && directory.companies.length <= 650);
+  assert.ok(directory.places.length > 0 && directory.places.length <= 350);
+  assert.ok(JSON.stringify(directory).length < 100000);
+  const html = await htmlFor("/jobs?q=software&location=NotAnActualCity&level=internship");
+  assert.match(html, /No jobs match those filters yet/);
+  assert.ok(html.includes('href="/jobs?level=internship&amp;q=software"><span>Any location</span>'));
+  assert.equal((html.match(/role="combobox"/g) ?? []).length, 2);
+  for (const doc of [html, await htmlFor("/internships/category/software-engineering")]) {
+    assert.equal((doc.match(/<h1[ >]/g) ?? []).length, 1);
+  }
+  assert.ok(html.includes("Save search"));
 });

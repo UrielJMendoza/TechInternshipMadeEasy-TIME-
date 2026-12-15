@@ -2564,3 +2564,87 @@ export function getNewThisWeek(options: GetJobOptions & { perDay?: number } = {}
   }
   return { total: jobs.length, newestFirstSeenAt: jobs[0]?.firstSeenAt, days };
 }
+
+/** Public terms only. Use the same visibility rules as the feed, with no extra reads. */
+export function getSearchSuggestions(snapshot: DemoSnapshot) {
+  type Entry = { name: string; count: number };
+  const titles = new Map<string, Entry>();
+  const companies = new Map<string, Entry>();
+  const places = new Map<string, Entry>();
+  function collect(entries: Map<string, Entry>, raw: string) {
+    const name = raw.trim().replace(/\s+/g, " ");
+    if (name.length < 2 || name.length > 58 || /\.\.\.|…|[<>@"]|https?:|^unknown$|^not (confirmed|specified|listed)$/i.test(name)) return;
+    const key = name.toLowerCase();
+    const entry = entries.get(key);
+    if (entry) entry.count++;
+    else entries.set(key, { name, count: 1 });
+  }
+
+  for (const job of snapshot.jobs) {
+    if (!job.active || job.firstSeenAt > snapshot.asOf || !isPubliclyEligible(job)) continue;
+    collect(companies, job.companyName);
+    if (job.titleQuality !== "truncated" && !isTruncatedJobTitle(job.title)) {
+      // Prefer reusable role names over titles ending in a cohort or a city.
+      const title = job.title.split(/\s+[-–—|]\s+|\s+\(|,\s/)[0];
+      if (title.length > 3 && !/^(?:20\d\d|intern(ship)?s?$|new grad$)|\b(remote|hybrid|on[- ]?site)\b/i.test(title)) {
+        collect(titles, title);
+      }
+    }
+    const location = job.location.trim();
+    if (!/[;|/]|\d+ locations|^multiple|^remote|^united states$|^usa$|^various/i.test(location) &&
+        location.split(",").length <= 2 && locationTermsMatch(location, location)) {
+      collect(places, location);
+    }
+  }
+
+  function popular(entries: Map<string, Entry>, limit: number) {
+    return Array.from(entries.values()).sort((a,b) => b.count - a.count || a.name.localeCompare(b.name, "en"))
+      .slice(0, limit).map(item => item.name);
+  }
+  return { titles: popular(titles, 550), companies: popular(companies, 650), places: popular(places, 350) };
+}
+
+/**
+ * For empty searches only. Count near misses in the existing snapshot without
+ * sorting or paging another feed. Keep source and visa requirements intact.
+ */
+export function broaderSearches(filters: JobFilters, snapshot: DemoSnapshot, now = new Date().toISOString()) {
+  const rules: Array<[keyof JobFilters, string]> = [
+    ["fresh", "Include earlier listings"], ["term", "Any term"], ["location", "Any location"],
+    ["remote", "All work settings"], ["company", "Any company"], ["level", "Both role levels"],
+    ["niche", "All specializations"], ["major", "All majors"], ["q", "Remove keywords"],
+  ];
+  const choices = rules.flatMap(([key, label]) => {
+    if (filters[key] === DEFAULT_FILTERS[key]) return [];
+    const next = { ...filters, [key]: DEFAULT_FILTERS[key] };
+    if (key === "major") next.niche = "all";
+    // Clearing the entire search already has a dedicated action.
+    const href = buildJobsUrl(next);
+    return href === "/jobs" ? [] : [{ key, label, href, total: 0 }];
+  });
+  if (!choices.length) return [];
+
+  const fixed = { ...DEFAULT_FILTERS, sponsorship: filters.sponsorship, unrestricted: filters.unrestricted, source: filters.source };
+  const checks = choices.map(({ key }) => ({ ...DEFAULT_FILTERS, [key]: filters[key] }));
+  for (const job of snapshot.jobs) {
+    if (!job.active || job.firstSeenAt > snapshot.asOf || !isPubliclyEligible(job) || !matchesFilters(job, fixed, now)) continue;
+    let missed = -1;
+    for (let i = 0; i < checks.length; i++) {
+      if (matchesFilters(job, checks[i], now)) continue;
+      if (missed !== -1 && !(choices[i].key === "major" && choices[missed].key === "niche")) {
+        missed = -2;
+        break;
+      }
+      missed = i;
+    }
+    if (missed < 0) continue;
+    choices[missed].total++;
+    if (choices[missed].key === "niche") {
+      const major = choices.find(option => option.key === "major");
+      if (major) major.total++;
+    }
+  }
+  return choices.filter((c, index) => c.total > 0 && !(c.key === "major" &&
+    choices[index - 1]?.key === "niche" && choices[index - 1].total === c.total))
+    .slice(0, 3).map(({ label, href, total }) => ({ label, href, total }));
+}

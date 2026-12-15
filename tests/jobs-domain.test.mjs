@@ -1003,3 +1003,51 @@ test("related openings match the field and level, exclude stale roles, and diver
   assert.deepEqual(domainModule.relatedJobs("current", snapshot, NOW).map(item => item.id), ["a", "b", "c"]);
   assert.deepEqual(domainModule.relatedJobs("missing", snapshot, NOW), []);
 });
+
+test("search suggestions use only visible roles, collapse duplicates and never include contact fields", () => {
+  const job = { ...createDemoSnapshot(AS_OF).jobs[0], title: "Business Analyst Intern - Summer 2027",
+    titleQuality: "complete", companyName: "Maple", location: "Denver, CO", eligibilityStatus: "accepted",
+    summary: "secret-test", firstSeenAt: AS_OF };
+  const excluded = { ...job, companyName: "Omitted", title: "Private", location: "Seattle, WA" };
+  const snapshot = { asOf: AS_OF, jobs: [job, { ...job, companyName: "maple" },
+    { ...job, title: "Truncated...", location: "Remote" }, { ...excluded, active: false },
+    { ...excluded, eligibilityStatus: "quarantined" }, { ...excluded, firstSeenAt: "2026-08-22T23:00:00Z" }] };
+  assert.deepEqual(domainModule.getSearchSuggestions(snapshot),
+    { titles: ["Business Analyst Intern"], companies: ["Maple"], places: ["Denver, CO"] });
+});
+
+test("suggestion ranking supports word prefixes, mixed case, technical terms and a strict limit", async () => {
+  const { searchOptions } = await loadTypeScriptModule("../lib/search-options.ts");
+  const data = { titles: ["Software Engineer", "Sales Intern", "Engineering Intern", "C++ Engineer", "C# Engineer", "Chemistry"],
+    companies: ["Software", "Coffee Company"], places: ["Denver, CO", "Montréal", "San Jose, CA"] };
+  assert.equal(searchOptions(data, "q", "SOFTWARE")[0].kind, "Company");
+  assert.equal(searchOptions(data, "q", "engi soft")[0].name, "Software Engineer");
+  assert.deepEqual(searchOptions(data, "q", "C++").map(s => s.name), ["C++ Engineer"]);
+  assert.equal(searchOptions(data, "location", "montreal")[0].name, "Montréal");
+  assert.equal(searchOptions(data, "location", "jose")[0].name, "San Jose, CA");
+  assert.equal(searchOptions(data, "q", "").length, 5);
+  assert.deepEqual(searchOptions(data, "q", "NoSuchThing"), []);
+});
+
+test("empty searches suggest only productive changes and preserve visa filters and the feed count", () => {
+  const snapshot = createDemoSnapshot(AS_OF);
+  const query = { snapshot, now: AS_OF };
+  for (const filters of [
+    { q: "software", location: "Nonexistentplacezz", level: "internship" },
+    { q: "analyst", term: "spring-2099", unrestricted: true },
+    { major: "computer-science", niche: "data-ml", q: "NotARealJob", sponsorship: true },
+    { q: "software", location: "Nowherezz", company: "Missingcompanyzz" },
+  ]) {
+    assert.equal(queryJobs(filters, query).total, 0);
+    const choices = domainModule.broaderSearches(parseFilters(filters), snapshot, AS_OF);
+    if (filters.company) assert.equal(choices.length, 0);
+    else assert.ok(choices.length > 0 && choices.length <= 3);
+    for (const { href, total } of choices) {
+      const next = parseFilters(new URL(href, "https://timley.dev").searchParams);
+      assert.equal(next.sponsorship, Boolean(filters.sponsorship));
+      assert.equal(next.unrestricted, Boolean(filters.unrestricted));
+      assert.ok(total > 0);
+      assert.equal(queryJobs(next, query).total, total);
+    }
+  }
+});

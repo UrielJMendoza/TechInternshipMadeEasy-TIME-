@@ -23,7 +23,7 @@ export default async function PracticePage({ searchParams }: { searchParams: Pro
 
   return (
     <main id="main-content">
-      <SiteHeader />
+      <SiteHeader active="practice" />
       <div className="content-shell practice-shell">
         <section className="practice-hero">
           <div className="practice-hero-copy">

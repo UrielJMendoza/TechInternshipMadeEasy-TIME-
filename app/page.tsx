@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SearchInput } from "@/app/components/SearchInput";
 import { Icon } from "@/app/components/Icon";
 import { FollowUps } from "@/app/components/SavedWorkflow";
 import { SavedSearches } from "@/app/components/SavedSearches";
@@ -51,16 +52,8 @@ export default async function Home() {
           <h1 id="home-title">Internships &amp;<br /><span>new-grad jobs.</span></h1>
           <p>Search <strong>{count(stats.activeJobs)} roles</strong>, <a href="/autofill">autofill applications</a> and track them for free.</p>
           <form className="home-search" action="/jobs" method="get" role="search">
-            <label>
-              <Icon name="search" size={21} />
-              <span className="sr-only">Search by title, company or keyword</span>
-              <input id="home-job-search" name="q" type="search" placeholder="Job title or company" autoComplete="off" />
-            </label>
-            <label>
-              <Icon name="pin" size={21} />
-              <span className="sr-only">Location</span>
-              <input name="location" placeholder="City or state" autoComplete="address-level2" />
-            </label>
+            <SearchInput field="q" home />
+            <SearchInput field="location" home />
             <button type="submit">Search jobs</button>
           </form>
           <nav className="home-shortcuts" aria-label="Popular searches">
@@ -84,21 +77,26 @@ export default async function Home() {
 
       <PopularCompanyRail companies={popularCompanies} />
 
-      <div className="content-shell home-next daily-next">
+      <section className="content-shell student-tools" aria-labelledby="next-step">
+        <h2 id="next-step">What’s next?</h2>
         <div>
-          <h2>Five jobs for you each day</h2>
-          <p>Pick your field and location. Review a few roles at a time and skip what doesn’t fit.</p>
+          <a href="/today">
+            <span><Icon name="sun" size={24} /></span>
+            <h3>Get my daily picks <Icon name="arrow" /></h3>
+            <p>Choose a field and location to review five jobs at a time.</p>
+          </a>
+          <a href="/resume-match">
+            <span><Icon name="document" size={24} /></span>
+            <h3>Match my résumé <Icon name="arrow" /></h3>
+            <p>Compare skills with a posting and edit your strongest examples.</p>
+          </a>
+          <a href="/practice">
+            <span><Icon name="chat" size={24} /></span>
+            <h3>Practice an interview <Icon name="arrow" /></h3>
+            <p>Rehearse three answers and take your notes with you.</p>
+          </a>
         </div>
-        <a className="apply" href="/today">Get my picks <Icon name="arrow" /></a>
-      </div>
-
-      <div className="content-shell home-next">
-        <div>
-          <h2>Get new listings in your feed</h2>
-          <p>Follow the roles you care about in your RSS reader, Slack, Discord or email.</p>
-        </div>
-        <a className="apply" href="/alerts">Set up free alerts</a>
-      </div>
+      </section>
       <SiteFooter />
     </main>
   );

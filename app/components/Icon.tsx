@@ -1,4 +1,11 @@
 const paths = {
+  inbox: "M3 13 6 4h12l3 9v7H3zM3 13h5l2 3h4l2-3h5",
+  grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  down: "m5 9 7 7 7-7",
+  document: "M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4",
+  chat: "M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-6 3V7a3 3 0 0 1 3-3ZM8 9h8m-8 4h5",
+  filters: "M4 7h6m5 0h5M4 17h3m5 0h8M15 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM12 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z",
+  building: "M4 21V3h11v18M15 9h5v12H3M8 7h3m-3 4h3m-3 4h3",
   plus: "M12 4v16M4 12h16",
   download: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
   edit: "m15 5 4 4M4 20l4-1L21 6l-3-3-13 13Z",

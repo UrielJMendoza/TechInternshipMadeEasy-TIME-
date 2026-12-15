@@ -18,7 +18,7 @@ export default async function ResumeMatch({ searchParams }: { searchParams: Prom
   const id = typeof job === "string" && /^job_[a-f0-9]{8,64}$/.test(job) ? job : "";
   const listing = id ? (await getPublicJobsByIds([id], await getPublicJobsSnapshot())).get(id) : null;
   return <main id="main-content">
-    <SiteHeader />
+    <SiteHeader active="match" />
     <div className="content-shell match-shell">
       <section className="match-hero">
         <div>

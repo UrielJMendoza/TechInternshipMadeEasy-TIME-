@@ -39,7 +39,7 @@ function useSearches() {
     try {
       localStorage.setItem(key, JSON.stringify(removing ? current.filter(item => item !== query) : [query, ...current]));
       window.dispatchEvent(new Event(change));
-      setMessage(removing ? "Search removed." : "Saved on this browser. Find it on Home, My jobs and your inbox.");
+      setMessage(removing ? "Search removed." : "Saved on this browser.");
     } catch {
       setMessage("Enable browser storage to save searches.");
     }
@@ -55,7 +55,7 @@ export function SaveSearch({ query }: { query: string }) {
       <button type="button" aria-pressed={active} onClick={() => toggle(query)}>
         <Icon name={active ? "check" : "bookmark"} size={16} />{active ? "Search saved" : "Save search"}
       </button>
-      {message && <span role="status">{message}</span>}
+      {message && <span role="status">{message} {active && <a href="/inbox">Open inbox →</a>}</span>}
     </div>
   );
 }

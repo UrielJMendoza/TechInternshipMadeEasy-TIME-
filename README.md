@@ -19,6 +19,12 @@ At `/today` students can choose a role type, field, keyword, location and remote
 
 The same-origin `/api/matches` route keeps the opaque session in a secure HTTP-only cookie. The matches Edge Function verifies WebAuthn for `https://timley.dev` and stores public credentials, counters, preferences and hashed sessions in dedicated tables. See [operations](docs/operations.md#daily-picks) for deployment and verification.
 
+## New since your last check
+
+The inbox at `/inbox` combines every saved search. It lists the roles Timley discovered since the student last marked it reviewed, newest discovery first, and suggests three to open first. Those three prefer roles likely to be open, roles matching more searches and different employers. First-time users pick a starting point (24 hours, 3 or 7 days). After a longer break the window is capped at 7 days. Each row explains which searches it matched. Duplicates across searches and ID aliases merge, and roles already in My jobs, dismissed or reviewed are hidden. Save, Dismiss, Undo and restoring a dismissed role all work.
+
+Only discovery time (`firstSeenAt`) and the job ID decide what is new, so a corrected posting date never resurfaces a role. Checkpoints store the server's "data through" time, never the device clock. They move only when the student presses **Mark reviewed** after every page of that search loaded from current data. Page loads, partial or canceled loads, offline responses, failed requests and stale fallback data leave them alone. Each check re-reads 48 hours before the checkpoint so rows that reach the feed late still appear. `GET /api/jobs/new` reads the same bounded snapshot as `/api/jobs`, with at most 4 pages of 60 per search and 3 requests at a time. Inbox state lives under `timley:inbox:v1` in the browser and is never synced. See the [paid alerts experiment plan](docs/inbox-alerts-experiment.md).
+
 ## Résumé match
 
 At [Résumé match](https://timley.dev/resume-match), paste an employer description and résumé or open the tool from a listing. Timley preloads available public text from the listing ID. Check the employer page for missing details. The browser compares whole terms, shows the supporting lines and prepares editable examples and interview prompts. The text file export contains the selected examples and notes. A skill mention is a prompt to check the source wording, never a prediction of hiring success.

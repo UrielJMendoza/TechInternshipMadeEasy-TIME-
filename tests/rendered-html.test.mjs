@@ -596,3 +596,42 @@ test("résumé match publishes a single canonical page and initializes private f
   assert.match(html, /<h1>Résumé match/);
   assert.doesNotMatch(html, /<textarea|<form class="match-editor"/);
 });
+
+test("the new-since-last-check inbox is linked from For you, renders privately and its API stays bounded", async () => {
+  const [inboxPage, today] = await Promise.all([htmlFor("/inbox"), htmlFor("/today")]);
+  assert.match(inboxPage, /<h1>New since your last check<\/h1>/);
+  assert.match(inboxPage, /<meta name="robots" content="noindex, follow"\/>/);
+  assert.doesNotMatch(inboxPage, /timley:inbox:v1|timley:searches:v1/);
+  assert.match(today, /href="\/inbox"/);
+
+  const api = async (query) => {
+    const response = await render(`/api/jobs/new?${query}`, { accept: "application/json" });
+    return { response, body: await response.json() };
+  };
+  const { response, body } = await api("level=internship&days=7&fresh=true");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control") ?? "", /private/);
+  assert.ok(body.items.length > 0 && body.items.length <= 60);
+  assert.ok(body.total >= body.items.length);
+  assert.ok(Date.parse(body.coveredThrough) >= Date.parse(body.since));
+  assert.ok(Date.parse(body.coveredThrough) - Date.parse(body.since) <= 7 * 86_400_000);
+  assert.ok(body.items.every((item) => item.roleLevel === "Internship" && item.firstSeenAt > body.since));
+  assert.ok(body.items.every((item, i, all) => i === 0 || all[i - 1].firstSeenAt > item.firstSeenAt ||
+    (all[i - 1].firstSeenAt === item.firstSeenAt && all[i - 1].id < item.id)), "discovery order with ID tie-break");
+  if (body.nextCursor) {
+    const next = await api(`level=internship&fresh=true&cursor=${body.nextCursor}`);
+    assert.equal(next.response.status, 200);
+    const firstIds = new Set(body.items.map((item) => item.id));
+    assert.ok(next.body.items.every((item) => !firstIds.has(item.id)));
+    const wrong = await api(`level=new-grad&cursor=${body.nextCursor}`);
+    assert.equal(wrong.response.status, 409);
+  }
+  for (const bad of ["days=8", "days=0", "since=yesterday", "since=2026-12-01T00:00:00%2B01:00"]) {
+    assert.equal((await api(bad)).response.status, 400, bad);
+  }
+
+  const jobId = body.items[0].id;
+  const detail = await htmlFor(`/jobs/${jobId}?returnTo=${encodeURIComponent(`/inbox#listing-${jobId}`)}`);
+  assert.ok(detail.includes(`class="back-link" href="/inbox#listing-${jobId}"`));
+  assert.match(detail, /Back to inbox/);
+});

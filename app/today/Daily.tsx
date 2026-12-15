@@ -5,6 +5,7 @@ import { useSavedJobs } from "@/app/components/saved-store";
 import { FollowUps } from "@/app/components/SavedWorkflow";
 import { JobCard } from "@/app/components/JobCard";
 import { Icon } from "@/app/components/Icon";
+import { SaveSearch } from "@/app/components/SavedSearches";
 import type { JobCardData } from "@/app/components/job-types";
 import { fields, preferences, type Preferences } from "@/supabase/functions/matches/preferences";
 import { matchQuery, dailyPicks } from "@/lib/daily-picks";
@@ -158,6 +159,11 @@ function Workspace() {
           <h2>{[fields[active.field], active.role === "internship" ? "Internships" : active.role === "new-grad" ? "New grad" : "Both levels", active.keyword, active.location, active.remote ? "Remote" : ""].filter(Boolean).join(" · ")}</h2>
           <button className="text-link" type="button" disabled={busy} onClick={() => setEditing(true)}><Icon name="edit" size={16} /> Edit filters</button>
         </div>
+        <div className="pick-row pick-inbox">
+          <p>Want only what’s new since your last visit? Save these filters, then open your inbox.</p>
+          <SaveSearch query={query} />
+          <a className="text-link" href="/inbox"><Icon name="bell" size={16} /> Open inbox</a>
+        </div>
         <Batch key={query + skipped.day + batch} query={query} excluded={jobs.flatMap(j => [j.id, ...(j.legacyIds ?? [])])}
           skipped={skipped.ids} onSkip={skip} next={() => setBatch(n => n + 1)} />
       </>}
@@ -181,6 +187,7 @@ function Workspace() {
           <button type="button" disabled={busy} onClick={() => update("register")}>Create a passkey</button>
         </>}
       </section>
+      <a className="pick-shortcut" href="/inbox"><Icon name="bell" /> New since last check <Icon name="arrow" /></a>
       <a className="pick-shortcut" href="/saved"><Icon name="bookmark" /> My jobs ({jobs.length}) <Icon name="arrow" /></a>
       <FollowUps compact />
       <a className="pick-shortcut" href="/resume-match"><Icon name="check" /> Résumé match <Icon name="arrow" /></a>

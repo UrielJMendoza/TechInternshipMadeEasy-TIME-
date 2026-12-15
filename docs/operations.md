@@ -78,6 +78,12 @@ A passkey identifies one account. A synced passkey can sign in on another device
 
 For release verification use a temporary browser and a virtual authenticator on the production domain. Create a passkey, save new filters, sign out, sign back in, check the synced filters, and delete that temporary account. Check that cross-origin and unauthenticated updates fail. Never use a real job application to test submission. Use a local form with a prevented submit event and count confirmations.
 
+## New since your last check
+
+`GET /api/jobs/new` takes the shareable job filters plus `since` (a UTC timestamp) or `days` (1 to 7). It returns roles first discovered after that time, up to the snapshot's coverage time. The answer is newest first, with the job ID breaking ties, in pages of 60. Cursors are bound to the filters and snapshot, and a changed snapshot answers 409. The response reports `coveredThrough` (the fallback capture time when a refresh failed), `latestFoundAt` and `freshness`: `current`, `fallback`, or `quiet` when nothing was discovered in 48 hours. The route reads `getPublicJobsSnapshot` only. It adds no database query and no importer change.
+
+The browser keeps checkpoints, reviewed IDs and dismissals under `timley:inbox:v1`. Writes re-read storage first, so a second tab's review survives, and Undo refuses to overwrite a later review from another tab. Damaged storage is repaired and reported. Blocked storage works for the current visit only. To check a release, save two overlapping searches, choose a starting point, dismiss and restore a role, then save one and undo. Mark reviewed, undo that, and reload. Check that a canceled or offline load leaves **Mark reviewed** disabled.
+
 ## Application prep price research
 
 After downloading a non-example brief, students can answer one optional question about paying $5 per month for résumé matching and interview prep. The feature is free. There is no checkout, enrollment or payment. Dismissal sends nothing. A local flag suppresses the question after a successful answer or dismissal when browser storage works.

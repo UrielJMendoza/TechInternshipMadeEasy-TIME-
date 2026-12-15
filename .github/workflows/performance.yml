@@ -1,0 +1,117 @@
+name: Mobile performance budget
+
+on:
+  pull_request:
+    branches: [claude/internship-tracker-app-05orfv]
+
+permissions:
+  contents: read
+  checks: read
+  statuses: read
+
+concurrency:
+  group: performance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      # No PR checkout or PR-authored scripts run with the workflow token.
+      - name: Wait for this commit's Vercel preview
+        id: preview
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const sha = context.payload.pull_request.head.sha;
+            for (let attempt = 0; attempt < 40; attempt++) {
+              const { data: status } = await github.rest.repos.getCombinedStatusForRef({
+                ...context.repo, ref: sha, per_page: 100,
+              });
+              const ready = status.statuses.some(s => s.context === 'Vercel' && s.state === 'success');
+              if (ready) {
+                const { data: checks } = await github.rest.checks.listForRef({
+                  ...context.repo, ref: sha, per_page: 100,
+                });
+                for (const check of checks.check_runs) {
+                  if (check.head_sha !== sha || check.app?.slug !== 'vercel' || check.name !== 'Vercel Preview Comments') continue;
+                  const match = check.output?.summary?.match(/https:\/\/vercel\.live\/open-feedback\/([^?\s)]+)/);
+                  if (!match) continue;
+                  const url = new URL('https://' + match[1]);
+                  if (!url.hostname.endsWith('.vercel.app') || url.username || url.password || url.port) continue;
+                  core.setOutput('url', url.origin);
+                  core.info(`Measuring preview for ${sha}: ${url.origin}`);
+                  return;
+                }
+              }
+              await new Promise(resolve => setTimeout(resolve, 15000));
+            }
+            core.setFailed('No successful Vercel preview for the exact PR head within 10 minutes.');
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+
+      - name: Install Lighthouse CI
+        run: npm install --global @lhci/cli@0.15.1
+
+      - name: Configure mobile LCP and CLS budgets
+        env:
+          PREVIEW_URL: ${{ steps.preview.outputs.url }}
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          // First week is report-only. After Dec 8, violations fail this job.
+          const level = Date.now() < Date.parse('2026-12-08T00:00:00Z') ? 'warn' : 'error';
+          const base = new URL(process.env.PREVIEW_URL).origin;
+          fs.writeFileSync('lighthouserc.json', JSON.stringify({ci: {
+            collect: {
+              url: [base + '/', base + '/jobs'], numberOfRuns: 3,
+              settings: {formFactor: 'mobile', chromeFlags: '--no-sandbox', onlyCategories: ['performance']},
+            },
+            assert: {assertions: {
+              'largest-contentful-paint': [level, {maxNumericValue: 2500, aggregationMethod: 'median'}],
+              'cumulative-layout-shift': [level, {maxNumericValue: 0.1, aggregationMethod: 'median'}],
+            }},
+          }}, null, 2));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            `Mobile Lighthouse: ${base}/ and /jobs, 3 runs each. LCP <= 2500 ms; CLS <= 0.1. Mode: ${level}.\n`);
+          JS
+
+      - name: Collect mobile reports
+        run: lhci collect --config=lighthouserc.json
+
+      - name: Reject login pages and navigation failures
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          const config = JSON.parse(fs.readFileSync('lighthouserc.json'));
+          const expected = new Set(config.ci.collect.url);
+          const reports = fs.readdirSync('.lighthouseci').filter(f => f.startsWith('lhr-') && f.endsWith('.json'));
+          if (reports.length !== 6) throw new Error('Expected six Lighthouse reports');
+          for (const file of reports) {
+            const r = JSON.parse(fs.readFileSync('.lighthouseci/' + file));
+            if (r.runtimeError || !expected.has(r.finalDisplayedUrl || r.finalUrl) ||
+                r.audits['http-status-code']?.score !== 1 ||
+                !Number.isFinite(r.audits['largest-contentful-paint']?.numericValue) ||
+                !Number.isFinite(r.audits['cumulative-layout-shift']?.numericValue)) {
+              throw new Error(`Invalid preview measurement: ${file}; check deployment protection/navigation`);
+            }
+          }
+          JS
+
+      - name: Check budgets (warnings during first week)
+        run: lhci assert --config=lighthouserc.json
+
+      - name: Save reports and assertions
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-performance-${{ github.event.pull_request.head.sha }}
+          path: |
+            .lighthouseci/
+            lighthouserc.json
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: warn

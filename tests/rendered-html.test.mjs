@@ -577,3 +577,12 @@ test("a filtered job search keeps the same filters for alerts and drops unrelate
   assert.match(alerts, /Hide sponsorship limits/);
   assert.match(alerts, /rel="canonical" href="https:\/\/timley.dev\/alerts"/);
 });
+
+test("daily picks are discoverable without exposing personal data in the server page", async () => {
+  const home = await htmlFor("/");
+  const today = await htmlFor("/today");
+  assert.match(home, /href="\/today"/);
+  assert.match(today, /<h1>Your daily picks<\/h1>/);
+  assert.match(today, /rel="canonical" href="https:\/\/timley\.dev\/today"/);
+  assert.doesNotMatch(today, /credential_key|token_hash|timley:daily:v1/);
+});

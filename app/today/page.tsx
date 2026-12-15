@@ -17,7 +17,7 @@ export default function TodayPage() {
         <section className="picks-hero">
           <div className="sunrise" aria-hidden="true"><i /><b /><span /></div>
           <h1>Your daily picks</h1>
-          <p>Five jobs at a time. Save the ones you like and skip the rest.</p>
+          <p>Five at a time. Save what fits and skip the rest.</p>
         </section>
         <Daily />
       </div>

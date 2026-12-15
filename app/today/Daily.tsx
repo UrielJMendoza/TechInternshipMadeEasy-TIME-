@@ -46,6 +46,7 @@ function Workspace() {
   const [busy, setBusy] = useState(true);
   const [confirm, setConfirm] = useState(false);
   const [notice, setNotice] = useState("");
+  const [filterNotice, setFilterNotice] = useState("");
   const jobs = useSavedJobs();
   const [skipped, setSkipped] = useState(readSkipped);
 
@@ -72,6 +73,7 @@ function Workspace() {
     if (busy) return;
     setBusy(true);
     setNotice("");
+    setFilterNotice("");
     try {
       if (action === "logout" || action === "delete") {
         await account(action);
@@ -94,13 +96,14 @@ function Workspace() {
         setNotice("Search preferences synced.");
       } else {
         try { localStorage.setItem(storage, JSON.stringify(next)); }
-        catch { setNotice("Your browser blocked storage. Picks are available for this visit."); }
+        catch { setFilterNotice("Your browser blocked storage. Picks are available for this visit."); }
       }
       setActive(next);
       setDraft(next);
       setEditing(false);
     } catch (error) {
-      setNotice(error instanceof DOMException ? "Sign-in didn’t finish. Try again or continue without signing in." :
+      const show = action === "save" ? setFilterNotice : setNotice;
+      show(error instanceof DOMException ? "Sign-in didn’t finish. Try again or continue without signing in." :
         error instanceof Error ? error.message : "Please try again.");
     } finally { setBusy(false); }
   }
@@ -114,13 +117,15 @@ function Workspace() {
     const next = { day: localDay(new Date()), ids: ids.slice(-250) };
     setSkipped(next);
     try { localStorage.setItem(skippedKey, JSON.stringify(next)); }
-    catch { setNotice("Skips will last for this visit only."); }
+    catch { setFilterNotice("Skips will last for this visit only."); }
   }
 
   const query = active ? matchQuery(active) : "";
   const [batch, setBatch] = useState(0);
   return <div className="pick-layout">
+    <a className="account-shortcut" href="#sign-in"><Icon name="lock" size={15} />{signed ? "Passkey settings" : "Sign in or create a passkey"} <Icon name="arrow" size={16} /></a>
     <div className="pick-main">
+      {filterNotice && <p role="status" className="pick-notice">{filterNotice}</p>}
       {editing ? <form className="pick-form" onSubmit={submit}>
         <h2>What are you looking for?</h2>
         <fieldset disabled={busy}>
@@ -156,11 +161,12 @@ function Workspace() {
         <Batch key={query + skipped.day + batch} query={query} excluded={jobs.flatMap(j => [j.id, ...(j.legacyIds ?? [])])}
           skipped={skipped.ids} onSkip={skip} next={() => setBatch(n => n + 1)} />
       </>}
-      {notice && <p role="status" className="pick-notice">{notice}</p>}
+
     </div>
     <aside className="pick-side" aria-label="Daily tools">
       <section className="pick-account" id="sign-in">
         <Icon name="lock" size={23} />
+        {notice && <p role="status" className="pick-notice">{notice}</p>}
         <h2>{signed ? "Signed in" : "Take your filters with you"}</h2>
         <p>{signed ? "Your filters sync when you open this page." : "Use a passkey to sync your filters across devices. Sign in with your PIN, face or fingerprint."} Jobs, skips, notes and autofill stay in this browser.</p>
         {signed ? confirm ? <>

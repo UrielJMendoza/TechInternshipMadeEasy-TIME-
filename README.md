@@ -1,6 +1,6 @@
 # Timley
 
-An account-free internship and new-graduate job feed at [timley.dev](https://timley.dev). Visitors apply on employer websites. Saved jobs, application statuses, notes and the optional application profile stay in the browser.
+A free internship and new-graduate job feed at [timley.dev](https://timley.dev). Visitors apply on employer websites. Saved jobs, application statuses, notes and the optional application profile stay in the browser.
 
 ## Architecture
 
@@ -13,6 +13,12 @@ An account-free internship and new-graduate job feed at [timley.dev](https://tim
 - `proxy.ts` issues a per-request CSP nonce for pages (not `middleware.ts`, which Vercel would build as a separate Edge function); `vercel.json` sets HSTS and related response headers. State-changing API routes reject cross-site requests and require a JSON body.
 - Pages publish canonical URLs, share cards, a web app manifest and escaped JSON-LD (`lib/seo/structured-data.ts`). `JobPosting` markup is emitted only when the page shows a verified employer description and an unambiguous US location; other listings get breadcrumbs only, so the site never publishes job markup that search-engine policies would reject.
 
+## Daily picks and passkeys
+
+At `/today` students can choose a role type, field, keyword, location and remote filter. The page limits each review to five jobs, avoids repeated employers when possible and skips existing saves. Skips expire on the next local calendar day. A passkey is optional and syncs only these five filters. Guests can use the full search and tracker.
+
+The same-origin `/api/matches` route keeps the opaque session in a secure HTTP-only cookie. The matches Edge Function verifies WebAuthn for `https://timley.dev` and stores public credentials, counters, preferences and hashed sessions in dedicated tables. See [operations](docs/operations.md#daily-picks) for deployment and verification.
+
 ## Application tracker
 
 **My jobs** at `/saved` combines public listings and jobs added by hand. Opening an employer site never marks a job as applied. Students confirm the application themselves, then can correct the date, adjust the stage, search notes or download a calendar reminder. Only public listing IDs are sent to the refresh API. Tracker data stays in the current browser and clearing site data removes it. The CSV export includes all tracked jobs and omits private notes unless selected.
@@ -21,7 +27,7 @@ To check the workflow, open a listing, dismiss the confirmation and verify that 
 
 ## Application autofill
 
-The profile editor at `/autofill` uses a separate local storage key. Individual copy buttons work without an extension. The desktop Chrome extension under `extension/` reads that key from an open Timley tab in the same window. The package runs only when opened, requests temporary active-tab access and persistent access only to `https://timley.dev/*`, and has no background script. It never clicks Submit. A destination can read a value immediately after it is filled.
+The profile editor at `/autofill` uses a separate local storage key. Individual copy buttons work without an extension. The desktop Chrome extension under `extension/` reads that key from an open Timley tab in the same window. The package runs only when opened, requests temporary active-tab access and persistent access only to `https://timley.dev/*`, and has no background script. Filling never submits. The separate review and confirmation steps can activate a single visible Submit application button on a matching same-origin POST form. A destination can read a value immediately after it is filled.
 
 The build and dev scripts generate `public/timley-autofill.zip` from an explicit file list. To test a local package, run `node scripts/package-autofill.mjs`, unzip it and load the resulting folder as an unpacked extension. Save fictional details on the production profile page. Open a separate test HTTPS form, review the origin and fields, deselect a value and fill. Check that only selected empty inputs changed. Confirm that clearing the profile removes it from the next review. Managed browsers may prohibit unpacked extensions.
 

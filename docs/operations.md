@@ -1,6 +1,6 @@
 # Timley operations and recovery
 
-The public site remains account-free. Saved jobs, application statuses and private notes remain in the visitor's browser. Refresh requests send listing IDs only, never notes or application statuses.
+Browsing and tracking work without an account. Saved jobs, application statuses and private notes remain in the visitor's browser. Refresh requests send listing IDs only, never notes or application statuses.
 
 ## Reviewing reports
 
@@ -69,3 +69,11 @@ The repository's importer checksum is `b23277ff98502497b3dc5ff1eef4f7e9ddb9c2076
 **Deploying the importer.** The `Deploy ingest function` workflow does this. It runs when a push to the production branch changes `supabase/functions/ingest/`, and can also be started by hand from the Actions tab. It fails if `manifest.ts` is stale, runs the Deno tests, and deploys with the Supabase CLI (`--no-verify-jwt`, because the handler checks its own Vault credential). It then waits until the function's `x-ingest-code-version` header reports the new checksum, and only then writes that checksum to `app_meta.ingest_settings.expected_ingest_code_version`. It needs the GitHub Actions secret `SUPABASE_ACCESS_TOKEN`, a personal access token from Supabase (Account, then Access Tokens). Without it the workflow runs the checks and warns instead of deploying. To roll back, revert the change on the production branch; the workflow redeploys the previous source.
 
 **Simplify and the Edge CPU limit.** The Simplify lists keep every listing ever published, about 37,000 rows of which ~4,400 are open. Every Simplify run failed from September 11 at 18:15 onward with `WORKER_RESOURCE_LIMIT` ("CPU Time exceeded"): the importer schema-validated every row and recompiled hundreds of location and term regular expressions for each job. The adapter now drops closed and hidden rows before validation, parses one feed at a time, skips postings older than 90 days, and compiles the patterns once. On the real feeds this cut the run from about 1.6 s to 1.07 s of CPU, and the database payload for the same input was byte-identical before the 90-day cutoff was added. If `ingest_source_runs` stops showing Simplify, check `function_logs` for "CPU Time exceeded".
+
+## Daily picks
+
+The `passkey_matches` migration and the `matches` Edge Function are independent of ingestion. Deploy the latter with `supabase functions deploy matches` from the repository root against the linked project. The handler verifies WebAuthn or a server-issued opaque session itself, so its gateway JWT setting is disabled. Keep the service credential in the function runtime. Client roles have no access to the match tables or challenge procedure.
+
+A passkey identifies one account. A synced passkey can sign in on another device. There is no email recovery. Sign-out revokes one session. Deleting an account removes the synced preferences and all sessions. Device-local data and the passkey in the password manager remain separate. Allow public key creation and authentication only on the same origin.
+
+For release verification use a temporary browser and a virtual authenticator on the production domain. Create a passkey, save new filters, sign out, sign back in, check the synced filters, and delete that temporary account. Check that cross-origin and unauthenticated updates fail. Never use a real job application to test submission. Use a local form with a prevented submit event and count confirmations.

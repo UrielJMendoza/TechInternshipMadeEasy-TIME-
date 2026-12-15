@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { localDay } from "@/lib/follow-up";
 import { personalLink, STATUS_OPTIONS, trackerCsv, type PersonalJob, type SavedJobStatus, type SavedJobWorkflow, type TrackedJob } from "@/lib/tracker";
 import { readSavedJobs, writeSavedJobs } from "./saved-store";
@@ -10,6 +10,21 @@ import { Icon } from "./Icon";
 export function PersonalJobEditor({ job, onSave }: { job?: PersonalJob; onSave?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    // The extension hands off a draft via the fragment, never a server query.
+    // Remove it immediately and require the student to review before saving.
+    if (job || !location.hash.startsWith("#add=") || !dialog.current) return;
+    const data = new URLSearchParams(location.hash.slice(1, 4096));
+    history.replaceState(history.state, "", location.pathname + location.search);
+    const form = dialog.current.querySelector("form");
+    if (!form) return;
+    const title = form.querySelector<HTMLInputElement>('[name="title"]');
+    const link = form.querySelector<HTMLInputElement>('[name="link"]');
+    if (title) title.value = (data.get("add") ?? "").slice(0, 180);
+    if (link) link.value = personalLink(data.get("link") ?? "") ?? "";
+    dialog.current.showModal();
+  }, [job]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

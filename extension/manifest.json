@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Timley Autofill",
-  "version": "1.0.0",
-  "description": "Review and fill common job application fields from the profile in your open Timley tab.",
+  "version": "2.0.0",
+  "description": "Fill applications, find missing answers and track jobs. Review each application before you choose to submit.",
   "action": {
     "default_title": "Fill from Timley",
     "default_popup": "popup.html"

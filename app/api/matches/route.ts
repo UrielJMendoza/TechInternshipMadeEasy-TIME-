@@ -28,6 +28,9 @@ export async function POST(request: Request) {
   }
   const session = read(sessionKey);
   const challenge = read(challengeKey);
+  if ((action === "save" || action === "delete") && (!session || !/^[a-f0-9-]{72}$/.test(session))) {
+    return result({ error: "Sign in again to sync your preferences." }, 401);
+  }
   if (action === "read" && !session) return result({ preferences: null });
   if (action === "logout" && !session) return result({ ok: true });
   if ((action === "register" || action === "login") && !challenge) return result({ error: "Start again with cookies enabled." }, 401);

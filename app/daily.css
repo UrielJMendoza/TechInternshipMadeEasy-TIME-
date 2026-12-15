@@ -152,3 +152,7 @@
   .fill-illustration span:nth-child(2) i { width: 40%; }
   .fill-illustration b { position: absolute; right: -18px; top: -18px; border-radius: 44%; display: grid; place-items: center; width: 58px; height: 58px; color: #183476; background: #ffd359; transform: rotate(-15deg); }
 }
+
+@media (max-width: 560px) {
+  .campus .home-shortcuts .daily-link { display: none; }
+}

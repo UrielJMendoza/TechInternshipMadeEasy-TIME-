@@ -345,3 +345,24 @@ test("the extension requires separate review and a known, unchanged, same-origin
   assert.equal(check("submit", url), "manual");
   assert.equal(clicks, 1);
 });
+
+test("daily account requests reject foreign origins and missing sessions before any backend call", async () => {
+  const { POST } = await import(await moduleUrl("../app/api/matches/route.ts", {
+    "@/lib/http/bounded-json": await moduleUrl("../lib/http/bounded-json.ts"),
+    "@/lib/http/request-guards": await moduleUrl("../lib/http/request-guards.ts"),
+    "@/lib/supabase/public-config": "data:text/javascript,export const SUPABASE_URL='invalid'%2C SUPABASE_PUBLISHABLE_KEY='test'",
+    "@/supabase/functions/matches/preferences": await moduleUrl("../supabase/functions/matches/preferences.ts"),
+  }));
+  const origin = "https://timley.dev";
+  const call = (action, source = origin) => POST(new Request(origin + "/api/matches", {
+    method: "POST", headers: { Origin: source, "Content-Type": "application/json" },
+    body: JSON.stringify({ action, preferences: { field: "all", role: "all", location: "", keyword: "", remote: false } }),
+  }));
+  assert.equal((await call("begin-login", "https://example.org")).status, 403);
+  for (const action of ["save", "delete", "register", "login"]) {
+    const res = await call(action);
+    assert.equal(res.status, 401);
+    assert.match(res.headers.get("cache-control"), /no-store/);
+  }
+  assert.deepEqual(await (await call("read")).json(), { preferences: null });
+});

@@ -57,6 +57,7 @@ export default function AutofillPage() {
             <p>Your profile stays in this browser on this device. Anyone with access to this browser profile can see it. Avoid shared devices. Clear your profile here or clear Timley’s site data to remove it.</p>
             <p>The extension reads your open Timley tab and the page you activate it on. An employer site can read fields as soon as they’re filled. Only fill sites you trust. The extension never runs in the background.</p>
           </details>
+          <a className="match-entry" href="/resume-match">Check your résumé against a job <Icon name="arrow" size={16} /></a>
           <ShareLink path="/autofill" campaign="autofill" title="Free job application autofill · Timley" label="Share this tool" />
         </aside>
       </div>

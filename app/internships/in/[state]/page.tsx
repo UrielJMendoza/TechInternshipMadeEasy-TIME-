@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { JobsExplorer } from "@/app/components/JobsExplorer";
 import { JsonLd } from "@/app/components/JsonLd";
+import { ShareLink } from "@/app/components/ShareLink";
 import { SiteFooter } from "@/app/components/SiteFooter";
 import { SiteHeader } from "@/app/components/SiteHeader";
-import { findStatePage, JOB_MAJOR_OPTIONS, parseFilters, queryJobs, serializeFilters } from "@/lib/jobs";
+import { findStatePage, getJobTerms, JOB_MAJOR_OPTIONS, parseFilters, queryJobs, serializeFilters } from "@/lib/jobs";
 import { getPublicJobsSnapshot } from "@/lib/jobs/live";
 import { breadcrumbJsonLd } from "@/lib/seo/structured-data";
 import { pageMetadata } from "@/lib/site";
@@ -52,12 +53,15 @@ export default async function StatePage({ params }: StatePageProps) {
         <p>
           {`${page.total} open ${page.total === 1 ? "role" : "roles"} in ${state.name}, newest first. Apply on the employer website.`}
         </p>
+        <ShareLink path={path} title={`${state.name} internships and new-grad jobs`} campaign="state" label="Share these jobs" />
       </section>
       <div className="jobs-shell">
         <JobsExplorer
           key={serializeFilters(filters)}
+          initialTime={{ through: snapshot.fallbackCapturedAt ?? snapshot.asOf, cached: !!snapshot.fallbackCapturedAt }}
           initialJobs={page.items}
           initialCursor={page.nextCursor}
+          termOptions={getJobTerms(snapshot)}
           initialFilters={filters}
           initialQuery={serializeFilters(filters)}
           total={page.total}

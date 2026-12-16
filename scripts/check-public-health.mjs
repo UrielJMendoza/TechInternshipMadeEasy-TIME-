@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 const expectedSources = ['ashby:notion', 'gh:tenstorrentuniversity', 'lever:hermeus', 'northwesternfintech', 'simplify', 'speedyapply', 'vanshb03', 'zapplyjobs', 'zshah101'];
 
 export function validatePublicHealth(health, now = Date.now()) {
-  if (health?.ok !== true || health.status !== 'healthy' || !['live', 'partial', 'deferred'].includes(health.mode)) throw new Error('The website is not serving a healthy live feed.');
+  if (health?.ok !== true || health.status !== 'healthy' || !['live', 'deferred'].includes(health.mode)) throw new Error('The website is not serving a healthy live feed.');
   if (health.ingestion?.healthy !== true || !Array.isArray(health.ingestion.sources)) throw new Error('Source health is unavailable or degraded.');
   for (const name of expectedSources) {
     const source = health.ingestion.sources.find(item => item.source === name);
@@ -36,7 +36,7 @@ export function staleReason(health, now = Date.now()) {
   const reasons = [];
   const captured = isoOrNull(health?.fallbackCapturedAt);
   if (captured && now - Date.parse(captured) > STALE_DATA_MS) {
-    reasons.push(`Visitors are seeing bundled data captured ${captured}. Check that the VERCEL_DEPLOY_HOOK_URL secret is set and the Refresh bundled feed workflow is rebuilding production.`);
+    reasons.push(`Visitors are seeing bundled data captured ${captured}. Check that the Refresh bundled feed workflow is running and its last run succeeded.`);
   }
   const sources = Array.isArray(health?.ingestion?.sources) ? health.ingestion.sources : [];
   for (const name of expectedSources) {

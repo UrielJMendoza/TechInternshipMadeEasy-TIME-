@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Timley Autofill",
+  "version": "2.1.0",
+  "description": "Fill applications, find missing answers and track jobs. Review each application before you choose to submit.",
+  "action": {
+    "default_title": "Fill from Timley",
+    "default_popup": "popup.html"
+  },
+  "icons": { "64": "favicon.png" },
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": ["https://timley.dev/*"]
+}

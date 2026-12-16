@@ -5,7 +5,7 @@ import { JsonLd } from "@/app/components/JsonLd";
 import { ShareLink } from "@/app/components/ShareLink";
 import { SiteFooter } from "@/app/components/SiteFooter";
 import { SiteHeader } from "@/app/components/SiteHeader";
-import { findCompanyPage, JOB_MAJOR_OPTIONS, parseFilters, queryJobs, serializeFilters } from "@/lib/jobs";
+import { findCompanyPage, getJobTerms, JOB_MAJOR_OPTIONS, parseFilters, queryJobs, serializeFilters } from "@/lib/jobs";
 import { getPublicJobsSnapshot } from "@/lib/jobs/live";
 import { breadcrumbJsonLd } from "@/lib/seo/structured-data";
 import { pageMetadata } from "@/lib/site";
@@ -58,8 +58,10 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
       <div className="jobs-shell">
         <JobsExplorer
           key={serializeFilters(filters)}
+          initialTime={{ through: snapshot.fallbackCapturedAt ?? snapshot.asOf, cached: !!snapshot.fallbackCapturedAt }}
           initialJobs={page.items}
           initialCursor={page.nextCursor}
+          termOptions={getJobTerms(snapshot)}
           initialFilters={filters}
           initialQuery={serializeFilters(filters)}
           total={page.total}

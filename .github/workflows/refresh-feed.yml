@@ -1,8 +1,8 @@
 name: Refresh bundled feed
 
-# Rebuild production after each scheduled import so the deployment carries a
-# fresh snapshot. Visitors then read jobs from the deployment, and the live
-# reader only fetches the few rows changed since, keeping Supabase egress low.
+# Refresh the regional runtime snapshot after each import or rebuild production
+# when configured with a deploy hook. The live reader only fetches the
+# few rows changed since, keeping Supabase egress low.
 # Imports: official boards 00:45 and 12:45, community lists 06:15-06:40 and
 # 18:15-18:40 UTC.
 on:
@@ -10,7 +10,8 @@ on:
     - cron: '5 1,7,13,19 * * *'
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  id-token: write
 
 concurrency:
   group: refresh-bundled-feed
@@ -21,12 +22,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Request a production rebuild
+      - name: Refresh the runtime snapshot or request a production rebuild
         env:
           DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
         run: |
           if [ -z "$DEPLOY_HOOK_URL" ]; then
-            echo "::warning::Set the VERCEL_DEPLOY_HOOK_URL secret (a Vercel deploy hook for the production branch) to refresh the bundled feed after each import."
+            endpoint=https://timley.dev/api/internal/refresh-feed
+            token=$(curl --fail --silent --show-error --max-time 20 \
+              -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$endpoint" | jq -er .value)
+            echo "::add-mask::$token"
+            curl --fail --silent --show-error --max-time 190 --retry 1 \
+              -H "Authorization: Bearer $token" -X POST "$endpoint"
             exit 0
           fi
           curl --fail --silent --show-error --retry 3 --retry-delay 20 -X POST "$DEPLOY_HOOK_URL" > /dev/null

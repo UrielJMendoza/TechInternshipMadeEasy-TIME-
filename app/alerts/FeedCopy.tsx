@@ -15,10 +15,10 @@ export function FeedCopy({ url }: { url: string }) {
     }
   }
   return (
-    <div>
+    <div className="feed-copy">
       <label htmlFor="feed-url">Your feed URL</label>
       <input id="feed-url" ref={input} type="url" value={url} readOnly style={{ width: "100%", minWidth: 0 }} />
-      <button className="button" type="button" onClick={copy}>Copy feed URL</button>
+      <button className="button primary" type="button" onClick={copy}>Copy feed URL</button>
       <p role="status">{status}</p>
     </div>
   );

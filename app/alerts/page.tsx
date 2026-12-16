@@ -1,7 +1,8 @@
-import { JOB_MAJOR_OPTIONS } from "@/lib/jobs";
+import { JOB_MAJOR_OPTIONS, parseFilters, serializeFilters } from "@/lib/jobs";
 import { SITE_URL, pageMetadata } from "@/lib/site";
 import { SiteHeader } from "@/app/components/SiteHeader";
 import { SiteFooter } from "@/app/components/SiteFooter";
+import { searchLabel } from "@/lib/inbox";
 import { FeedCopy } from "./FeedCopy";
 
 export const metadata = pageMetadata({
@@ -15,6 +16,10 @@ const stateCodes = "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD 
 const states = stateCodes.map((code, index) => ({ code, name: stateNames[index] }));
 const categories = JOB_MAJOR_OPTIONS.flatMap((major) => major.niches.filter((niche) => niche.id !== "all"));
 
+const toggles: Record<string, string> = {
+  remote: "Remote", fresh: "New in 24 h", sponsorship: "Confirmed sponsorship", unrestricted: "Hide sponsorship limits",
+};
+
 type Params = Record<string, string | string[] | undefined>;
 export default async function AlertsPage({ searchParams }: { searchParams: Promise<Params> }) {
   const input = await searchParams;
@@ -27,40 +32,50 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
   if (category) params.set("category", category);
   if (state) params.set("location", state);
   if (fresh) params.set("fresh", "true");
-  const feed = `${SITE_URL}/feed.xml${params.size ? `?${params}` : ""}`;
+  const search = input.search === "1" ? serializeFilters(parseFilters(input)) : "";
+  const query = search || params.toString();
+  const feed = `${SITE_URL}/feed.xml${query ? `?${query}` : ""}`;
   return (
     <main id="main-content">
-      <SiteHeader />
+      <SiteHeader active="alerts" />
       <article className="method-shell">
         <header className="method-intro">
           <p className="eyebrow">Free RSS feeds</p>
           <h1>Get new roles in Discord, Slack or email</h1>
           <p>Choose your filters, copy the feed, then subscribe with a reader or service you use.</p>
         </header>
-        <div className="method-sections" style={{ display: "block" }}>
+        <div className="method-sections alerts-content">
           <section aria-labelledby="choose-filters">
-            <h2 id="choose-filters">Choose your roles</h2>
-            <form action="/alerts" method="get" className="filter-form" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 14rem), 1fr))", gap: "1rem" }}>
-              <label className="filter-field"><span className="field-label">Role type</span>
-                <select name="level" defaultValue={level}>
-                  <option value="">All roles</option><option value="internship">Internships</option><option value="new-grad">New grad</option>
-                </select>
-              </label>
-              <label className="filter-field"><span className="field-label">Category</span>
-                <select name="category" defaultValue={category}>
-                  <option value="">All categories</option>
-                  {categories.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-                </select>
-              </label>
-              <label className="filter-field"><span className="field-label">State</span>
-                <select name="location" defaultValue={state}>
-                  <option value="">All locations</option>
-                  {states.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
-                </select>
-              </label>
-              <label><input type="checkbox" name="fresh" value="true" defaultChecked={fresh} /> New in 24 h</label>
-              <button className="button primary" type="submit">Build feed URL</button>
-            </form>
+            <h2 id="choose-filters">{search ? "Alerts for your search" : "Choose your roles"}</h2>
+            {search ? (
+              <>
+                <p>{Array.from(new URLSearchParams(search), ([key, value]) =>
+                  key === "pay" || key === "sort" ? searchLabel(new URLSearchParams([[key, value]]).toString()) : toggles[key] ?? (["major", "level", "niche", "term"].includes(key) ? value.replaceAll("-", " ") : value)).join(" · ")}</p>
+                <a className="text-link" href={`/jobs?${search}`}>View or change search</a>
+              </>
+            ) : (
+              <form action="/alerts" method="get" className="filter-form">
+                <label className="filter-field"><span className="field-label">Role type</span>
+                  <select name="level" defaultValue={level}>
+                    <option value="">All roles</option><option value="internship">Internships</option><option value="new-grad">New grad</option>
+                  </select>
+                </label>
+                <label className="filter-field"><span className="field-label">Category</span>
+                  <select name="category" defaultValue={category}>
+                    <option value="">All categories</option>
+                    {categories.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
+                </label>
+                <label className="filter-field"><span className="field-label">State</span>
+                  <select name="location" defaultValue={state}>
+                    <option value="">All locations</option>
+                    {states.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+                  </select>
+                </label>
+                <label><input type="checkbox" name="fresh" value="true" defaultChecked={fresh} /> New in 24 h</label>
+                <button className="button primary" type="submit">Build feed URL</button>
+              </form>
+            )}
             <FeedCopy key={feed} url={feed} />
             <p><a className="text-link" href={feed}>Open this feed</a></p>
             <p>The feed includes up to 60 matching roles, newest found first. New in 24 h uses when Timley first saw a role, not its posting date. Leave it off if your reader checks less often.</p>

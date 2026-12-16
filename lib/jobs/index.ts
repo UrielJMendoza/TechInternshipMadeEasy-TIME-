@@ -220,6 +220,9 @@ export type JobFilters = {
   unrestricted: boolean;
   /** Only listings Timley first found in the last 24 hours. */
   fresh: boolean;
+  pay: string;
+  sort: "" | "pay";
+  term: string;
   source: string;
 };
 
@@ -234,6 +237,9 @@ export const DEFAULT_FILTERS: Readonly<JobFilters> = Object.freeze({
   sponsorship: false,
   unrestricted: false,
   fresh: false,
+  pay: "",
+  sort: "",
+  term: "",
   source: "",
 });
 
@@ -335,6 +341,7 @@ export type CanonicalJob = {
 
 /** Structurally matches the UI's JobCardData type. */
 export type JobListItem = {
+  payScale?: PayScale;
   id: string;
   eligibilityNeedsReview?: boolean;
   evidenceUrl?: string;
@@ -946,7 +953,10 @@ export function parseFilters(input: FilterInput = undefined): JobFilters {
   const niche = majorDefinition.niches.some((option) => option.id === requestedNiche)
     ? requestedNiche
     : "all";
+  const requestedPay = inputValue(input, "pay");
+  const pay = /^(?:listed|hour(?:-[1-9]\d{0,2})?|year(?:-[1-9]\d{3,6})?)$/.test(requestedPay) ? requestedPay : "";
   const sourceValue = inputValue(input, "source");
+  const term = cleanText(inputValue(input, "term"), 30).toLowerCase();
 
   return {
     q,
@@ -958,7 +968,10 @@ export function parseFilters(input: FilterInput = undefined): JobFilters {
     remote: inputBoolean(inputValue(input, "remote")),
     sponsorship: inputBoolean(inputValue(input, "sponsorship")),
     unrestricted: inputBoolean(inputValue(input, "unrestricted")),
+    term: /^(spring|summer|fall|winter)-20\d\d$/.test(term) ? term : "",
     fresh: inputBoolean(inputValue(input, "fresh")),
+    pay,
+    sort: pay && pay !== "listed" && inputValue(input, "sort") === "pay" ? "pay" : "",
     source: isSourceId(sourceValue) ? sourceValue : "",
   };
 }
@@ -972,12 +985,15 @@ export function serializeFilters(filtersInput: FilterInput = undefined): string 
   if (filters.company) params.set("company", filters.company);
   if (filters.major !== "all") params.set("major", filters.major);
   if (filters.niche !== "all") params.set("niche", filters.niche);
+  if (filters.term) params.set("term", filters.term);
   if (filters.location) params.set("location", filters.location);
   if (filters.remote) params.set("remote", "true");
   if (filters.sponsorship) params.set("sponsorship", "true");
   if (filters.unrestricted) params.set("unrestricted", "true");
   if (filters.fresh) params.set("fresh", "true");
   if (filters.source) params.set("source", filters.source);
+  if (filters.pay) params.set("pay", filters.pay);
+  if (filters.sort) params.set("sort", filters.sort);
   return params.toString();
 }
 
@@ -1273,7 +1289,7 @@ function demoRawRecord(index: number, asOf: string): RawJobRecord {
   const compensation = index % 4 === 0
     ? roleLevel === "Internship"
       ? `$${26 + index % 8} to $${34 + index % 10}/hr`
-      : `$${76 + index % 24}k to $${98 + index % 28}k`
+      : `$${76 + index % 24}k to $${98 + index % 28}k/yr`
     : undefined;
 
   return {
@@ -1368,6 +1384,7 @@ function getSnapshotRevision(snapshot: DemoSnapshot): string {
     job.category,
     job.team ?? "",
     job.sponsorship ?? "",
+    job.compensation ?? "",
     job.employerPostedAt ?? "",
     job.dateProvenance ?? "",
     job.firstSeenAt,
@@ -1542,18 +1559,33 @@ function searchTermsMatch(query: string, fields: readonly string[]): boolean {
   });
 }
 
-function locationTermsMatch(query: string, location: string): boolean {
+// Keep state directory counts and search results on the same matching rule.
+// Prepare each unique location once instead of normalizing it for every state.
+const statePatterns = new Map(US_STATE_ALIASES.map(([name, code]) =>
+  [code as string, new RegExp(`(?:^| )${name}(?= |$)( [a-z]{2}(?= |$))?`, "g")] as const,
+));
+
+function locationStateMatcher(location: string) {
   const original = normalizeForSearch(location);
-  const available = normalizeForSearch(locationSearchText(location)).split(" ").filter(Boolean);
   const postalCodes = postalCodesInLocation(location);
-  return normalizeForSearch(query).split(" ").filter(Boolean).every((term) => {
-    const stateName = US_STATE_NAME_BY_ABBREVIATION.get(term);
-    if (stateName) {
-      // A state name directly followed by another state's code is a city ("Washington, DC").
-      const hasFullStateName = [...original.matchAll(new RegExp(`(?:^| )${stateName}(?= |$)( [a-z]{2}(?= |$))?`, "g"))]
-        .some((match) => !match[1] || match[1].trim() === term || !postalCodes.has(match[1].trim()));
-      return postalCodes.has(term) || hasFullStateName;
+  return (code: string) => {
+    if (postalCodes.has(code)) return true;
+    const name = US_STATE_NAME_BY_ABBREVIATION.get(code);
+    if (!name || !original.includes(name)) return false;
+    // A state name directly followed by another state's code is a city ("Washington, DC").
+    for (const match of original.matchAll(statePatterns.get(code)!)) {
+      if (!match[1] || !postalCodes.has(match[1].trim())) return true;
     }
+    return false;
+  };
+}
+
+function locationTermsMatch(query: string, location: string): boolean {
+  const matchesState = locationStateMatcher(location);
+  let available: string[] | undefined;
+  return normalizeForSearch(query).split(" ").filter(Boolean).every((term) => {
+    if (US_STATE_NAME_BY_ABBREVIATION.has(term)) return matchesState(term);
+    available ??= normalizeForSearch(locationSearchText(location)).split(" ").filter(Boolean);
     return available.some((word) => term.length <= 2 ? word === term : word.startsWith(term));
   });
 }
@@ -1664,7 +1696,112 @@ export function isPossiblyClosed(job: CanonicalJob, now: string | Date): boolean
     reference - posted >= STALE_LISTING_DAYS * DAY_MS;
 }
 
+// Keep the season next to its year. A graduation year elsewhere in a title
+// is not evidence that the internship starts then.
+function titleTerms(title: string): string[] {
+  const terms: string[] = [];
+  const pattern = /\b(?:(spring|summer|fall|autumn|winter)[ ,/-]*(?:20|['’])(\d{2})|20(\d{2})[ ,/-]*(spring|summer|fall|autumn|winter))\b/gi;
+  for (const match of title.matchAll(pattern)) {
+    const season = (match[1] ?? match[4]).toLowerCase().replace("autumn", "fall");
+    terms.push(season + "-20" + (match[2] ?? match[3]));
+  }
+  // Some employers put the program year before the role, as in
+  // "2027 Engineering Summer Internship". Skip ambiguous graduation dates.
+  if (!terms.length && !/\b(?:graduat\w*|class of)\b/i.test(title)) {
+    const program = title.match(/^\s*(20\d{2})\b[^0-9]*?\b(spring|summer|fall|autumn|winter)\b/i);
+    if (program) terms.push(program[2].toLowerCase().replace("autumn", "fall") + "-" + program[1]);
+  }
+  return terms;
+}
+
+/** Only suggest terms actually mentioned in public listings. */
+export function getJobTerms(snapshot: DemoSnapshot): string[] {
+  const terms = new Set<string>();
+  for (const job of snapshot.jobs) {
+    if (!job.active || job.firstSeenAt > snapshot.asOf || !isPubliclyEligible(job)) continue;
+    for (const term of titleTerms(job.title)) terms.add(term);
+  }
+  const order = ["winter", "spring", "summer", "fall"];
+  function rank(term: string) {
+    const [season, year] = term.split("-");
+    return Number(year) * 4 + order.indexOf(season);
+  }
+  return [...terms].sort((a, b) => rank(a) - rank(b));
+}
+
+export type PayScale = { unit: "hour" | "year"; min: number; max: number };
+
+// Only compare explicit hourly and annual figures. A missing cadence, other
+// currency, ambiguous thousands suffix or reversed range stays out of statistics.
+export function parsePay(raw?: string): PayScale | undefined {
+  if (typeof raw !== "string" || raw.length > 128) return;
+  const match = /^(?:USD\s*)?\$\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(k)?(?:\s*(?:[-–—]|to)\s*\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(k)?)?\s*(?:USD\s*)?(?:(?:\/|per\s+|an?\s+)\s*(hour|hr|yr|year)|((?:hour|annual|year)ly))$/i.exec(raw.trim());
+  if (!match || (match[4] && Boolean(match[3]) !== Boolean(match[6]))) return;
+  const amount = (whole: string, decimal = "", k?: string) =>
+    Number(whole.replaceAll(",", "") + decimal) * (k ? 1000 : 1);
+  const min = amount(match[1], match[2], match[3]);
+  const max = match[4] ? amount(match[4], match[5], match[6]) : min;
+  const unit = /^h/i.test(match[7] ?? match[8]) ? "hour" : "year";
+  if (min <= 0 || min > max || (unit === "hour" ? max > 1000 : min < 1000 || max > 10_000_000)) return;
+  return { unit, min, max };
+}
+
+function payMatches(job: CanonicalJob, filter: string) {
+  if (filter === "listed") return Boolean(job.compensation?.trim() && /\d/.test(job.compensation));
+  const scale = parsePay(job.compensation);
+  const [unit, floor = "0"] = filter.split("-");
+  return scale?.unit === unit && scale.min >= Number(floor);
+}
+
+export type PaySummary = {
+  total: number;
+  listed: number;
+  hour: PayBand;
+  year: PayBand;
+  through: string;
+  cached: boolean;
+};
+
+export type PayBand = {
+  count: number;
+  median: number | null;
+  steps: { floor: number; count: number }[];
+};
+
+function summarizePay(values: number[], floors: number[]): PayBand {
+  values.sort((a, b) => a - b);
+  const n = values.length;
+  return {
+    count: n,
+    median: n ? (values[Math.floor((n - 1) / 2)] + values[Math.floor(n / 2)]) / 2 : null,
+    steps: floors.map(floor => ({ floor, count: values.filter(value => value >= floor).length })),
+  };
+}
+
+export function getPaySummary(snapshot: DemoSnapshot, level: JobLevelFilter = "all"): PaySummary {
+  let total = 0, listed = 0;
+  const hour: number[] = [], year: number[] = [];
+  for (const job of snapshot.jobs) {
+    if (!job.active || job.firstSeenAt > snapshot.asOf || !isPubliclyEligible(job)) continue;
+    if (level === "internship" && job.roleLevel !== "Internship" || level === "new-grad" && job.roleLevel !== "New grad") continue;
+    total++;
+    if (!payMatches(job, "listed")) continue;
+    listed++;
+    const pay = parsePay(job.compensation);
+    if (pay) (pay.unit === "hour" ? hour : year).push(pay.min);
+  }
+  return {
+    total, listed,
+    hour: summarizePay(hour, [15, 20, 25, 30, 40, 50]),
+    year: summarizePay(year, [50000, 60000, 75000, 90000, 100000, 125000]),
+    through: snapshot.fallbackCapturedAt ?? snapshot.asOf,
+    cached: !!snapshot.fallbackCapturedAt,
+  };
+}
+
 function matchesFilters(job: CanonicalJob, filters: JobFilters, evaluatedAt: string): boolean {
+  if (filters.pay && !payMatches(job, filters.pay)) return false;
+  if (filters.term && !titleTerms(job.title).includes(filters.term)) return false;
   if (filters.fresh && (!isNewListing(job, evaluatedAt) || isPossiblyClosed(job, evaluatedAt))) return false;
   if (
     filters.company &&
@@ -1764,6 +1901,7 @@ function toListItem(job: CanonicalJob, now: string | Date): JobListItem {
     roleLevel: job.roleLevel,
     workplace: job.workplace,
     compensation: job.compensation,
+    payScale: parsePay(job.compensation),
     sponsorship: job.sponsorship,
     listedRestriction: job.sponsorship ? undefined : job.listedRestriction,
     logoText: job.logoText,
@@ -1857,14 +1995,16 @@ export function queryJobs(
     ),
     evaluatedAt,
   );
-  const afterCursor = decodedCursor
-    ? filteredJobs.filter(
-        (job) => compareFeedSortTuples(
-          getFeedSortTuple(job, evaluatedAt),
-          decodedCursor.tuple,
-        ) > 0,
-      )
-    : filteredJobs;
+  // A unit-specific filter is required for pay order. Equal floors retain
+  // the stable newest-first order. The cursor pins the full snapshot revision.
+  if (filters.sort === "pay") {
+    const amounts = new Map(filteredJobs.map(job => [job.id, parsePay(job.compensation)!.min]));
+    filteredJobs.sort((a, b) => amounts.get(b.id)! - amounts.get(a.id)!);
+  }
+  const previous = decodedCursor ? filteredJobs.findIndex(job =>
+    compareFeedSortTuples(getFeedSortTuple(job, evaluatedAt), decodedCursor.tuple) === 0) : -1;
+  if (decodedCursor && previous < 0) throw new InvalidCursorError("The last job has changed");
+  const afterCursor = filteredJobs.slice(previous + 1);
   const window = afterCursor.slice(0, limit + 1);
   const pageJobs = window.slice(0, limit);
   const hasMore = window.length > limit;
@@ -1926,6 +2066,171 @@ export function getNewestFoundJobs(
     .slice(0, normalizeLimit(options.limit))
     .map((job) => toListItem(job, now));
   return { items, asOf };
+}
+
+/** The longest gap the "new since my last visit" inbox will catch up on. */
+export const CATCH_UP_DAYS = 7;
+/** With no new discovery for this long, the served data may lag the sources. */
+export const QUIET_FEED_HOURS = 48;
+const DISCOVERY_CURSOR_TAG = "d1";
+
+export type DiscoveryFreshness = "current" | "fallback" | "quiet";
+
+export type DiscoveryPage = {
+  items: JobListItem[];
+  nextCursor: string | null;
+  total: number;
+  asOf: string;
+  /** Discoveries up to this time are in the data that answered the request. */
+  coveredThrough: string;
+  /** Newest discovery time in the whole public feed, for staleness checks. */
+  latestFoundAt: string | null;
+  freshness: DiscoveryFreshness;
+  /** The effective lower bound (exclusive) after the catch-up clamp. */
+  since: string;
+  clamped: boolean;
+  filters: JobFilters;
+};
+
+type DiscoveryCursor = {
+  asOf: string;
+  revision: string;
+  since: string;
+  filtersKey: string;
+  firstSeenAt: string;
+  id: string;
+};
+
+const LATEST_FOUND_CACHE = new WeakMap<DemoSnapshot, string | null>();
+
+function latestFoundAt(snapshot: DemoSnapshot): string | null {
+  if (LATEST_FOUND_CACHE.has(snapshot)) return LATEST_FOUND_CACHE.get(snapshot) ?? null;
+  let latest: string | null = null;
+  for (const job of snapshot.jobs) {
+    if (job.active && job.firstSeenAt <= snapshot.asOf && isPubliclyEligible(job) &&
+      (!latest || job.firstSeenAt > latest)) latest = job.firstSeenAt;
+  }
+  LATEST_FOUND_CACHE.set(snapshot, latest);
+  return latest;
+}
+
+function encodeDiscoveryCursor(cursor: DiscoveryCursor): string {
+  return encodeBase64Url(JSON.stringify([
+    DISCOVERY_CURSOR_TAG, cursor.asOf, cursor.revision, cursor.since,
+    cursor.filtersKey, cursor.firstSeenAt, cursor.id,
+  ]));
+}
+
+export function decodeDiscoveryCursor(value: string): DiscoveryCursor {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(decodeBase64Url(value));
+  } catch {
+    throw new InvalidCursorError();
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 7) throw new InvalidCursorError();
+  const [tag, asOf, revision, since, filtersKey, firstSeenAt, id] = parsed;
+  if (
+    tag !== DISCOVERY_CURSOR_TAG ||
+    !validCanonicalIso(asOf) || !validCanonicalIso(since) || !validCanonicalIso(firstSeenAt) ||
+    typeof revision !== "string" || !/^[a-f0-9]{16}$/.test(revision) ||
+    typeof filtersKey !== "string" || filtersKey.length > 600 ||
+    typeof id !== "string" || id.length < 1 || id.length > 128
+  ) {
+    throw new InvalidCursorError();
+  }
+  return { asOf, revision, since, filtersKey, firstSeenAt, id };
+}
+
+/** Newest discovery first; the ID breaks ties so pages never skip or repeat. */
+function compareDiscovery(a: { firstSeenAt: string; id: string }, b: { firstSeenAt: string; id: string }) {
+  if (a.firstSeenAt !== b.firstSeenAt) return a.firstSeenAt > b.firstSeenAt ? -1 : 1;
+  return lexicalCompare(a.id, b.id);
+}
+
+/**
+ * Roles Timley first discovered after `since`, newest discovery first. Only
+ * discovery time counts: a corrected posting date never makes a role new.
+ * The rolling `fresh` filter is ignored because the window replaces it.
+ */
+export function queryDiscoveredSince(
+  filtersInput: FilterInput,
+  options: {
+    since?: string | null;
+    days?: number;
+    cursor?: string | null;
+    limit?: number;
+    now?: string | Date;
+    snapshot?: DemoSnapshot;
+  } = {},
+): DiscoveryPage {
+  const filters = { ...parseFilters(filtersInput), fresh: false };
+  const filtersKey = serializeFilters(filters);
+  const limit = normalizeLimit(options.limit ?? MAX_PAGE_SIZE);
+  const now = canonicalTimestamp(options.now ?? new Date(), "now");
+  const cursor = options.cursor ? decodeDiscoveryCursor(options.cursor) : null;
+  if (cursor && cursor.filtersKey !== filtersKey) {
+    throw new InvalidCursorError("The cursor does not belong to these filters");
+  }
+  const snapshot = options.snapshot ??
+    resolveSnapshot(cursor?.asOf ?? getDemoSnapshotAt(now), now);
+  const revision = getSnapshotRevision(snapshot);
+  if (cursor && (cursor.asOf !== snapshot.asOf || cursor.revision !== revision)) {
+    throw new InvalidCursorError("The jobs changed since this page was loaded");
+  }
+  const coveredThrough = snapshot.fallbackCapturedAt && snapshot.fallbackCapturedAt < snapshot.asOf
+    ? snapshot.fallbackCapturedAt
+    : snapshot.asOf;
+  const floor = new Date(Date.parse(coveredThrough) - CATCH_UP_DAYS * DAY_MS).toISOString();
+  let requested: string;
+  if (cursor) requested = cursor.since;
+  else if (options.since) requested = canonicalTimestamp(options.since, "since");
+  else {
+    const days = options.days ?? 1;
+    if (!Number.isInteger(days) || days < 1 || days > CATCH_UP_DAYS) {
+      throw new RangeError(`days must be an integer between 1 and ${CATCH_UP_DAYS}`);
+    }
+    requested = new Date(Date.parse(coveredThrough) - days * DAY_MS).toISOString();
+  }
+  const clamped = requested < floor;
+  const since = clamped ? floor : requested > coveredThrough ? coveredThrough : requested;
+  const latest = latestFoundAt(snapshot);
+  const freshness: DiscoveryFreshness = snapshot.fallbackCapturedAt
+    ? "fallback"
+    : !latest || Date.parse(snapshot.asOf) - Date.parse(latest) > QUIET_FEED_HOURS * HOUR_MS
+      ? "quiet"
+      : "current";
+
+  const matching = snapshot.jobs
+    .filter((job) =>
+      job.active &&
+      job.firstSeenAt > since &&
+      job.firstSeenAt <= coveredThrough &&
+      isPubliclyEligible(job) &&
+      matchesFilters(job, filters, now),
+    )
+    .sort(compareDiscovery);
+  const remaining = cursor
+    ? matching.filter((job) => compareDiscovery(job, cursor) > 0)
+    : matching;
+  const pageJobs = remaining.slice(0, limit);
+  const last = pageJobs.at(-1);
+  return {
+    items: pageJobs.map((job) => toListItem(job, now)),
+    nextCursor: remaining.length > limit && last
+      ? encodeDiscoveryCursor({
+        asOf: snapshot.asOf, revision, since, filtersKey, firstSeenAt: last.firstSeenAt, id: last.id,
+      })
+      : null,
+    total: matching.length,
+    asOf: snapshot.asOf,
+    coveredThrough,
+    latestFoundAt: latest,
+    freshness,
+    since,
+    clamped,
+    filters,
+  };
 }
 
 export type FeedStatsOptions = {
@@ -2018,6 +2323,37 @@ function compareNewestPosted(a: CanonicalJob, b: CanonicalJob): number {
   if (left.sortAt !== right.sortAt) return left.sortAt > right.sortAt ? -1 : 1;
   if (a.firstSeenAt !== b.firstSeenAt) return a.firstSeenAt > b.firstSeenAt ? -1 : 1;
   return compareSortTuples(left, right);
+}
+
+/** Related roles use the public snapshot, never a student's application history. */
+export function relatedJobs(id: string, snapshot: DemoSnapshot, now = new Date().toISOString()) {
+  const current = snapshot.jobs.find(job => job.id === id);
+  if (!current) return [];
+  const terms = titleTerms(current.title);
+  const related = snapshot.jobs.flatMap(job => {
+    if (!job.active || job.id === id || job.firstSeenAt > snapshot.asOf || job.roleLevel !== current.roleLevel ||
+      job.applicationUrl === current.applicationUrl || !isPubliclyEligible(job) || isPossiblyClosed(job, now)) return [];
+    const sameNiche = current.nicheIds?.some(niche => niche !== "all" && job.nicheIds?.includes(niche));
+    const sameMajor = current.majorIds?.some(major => major !== "all" && job.majorIds?.includes(major));
+    const sameCategory = job.category === current.category && !!job.category && !/^(other|unknown|general)$/i.test(job.category);
+    if (!sameNiche && !sameMajor && !sameCategory) return [];
+    const jobTerms = titleTerms(job.title);
+    if (terms.length && jobTerms.length && !terms.some(term => jobTerms.includes(term))) return [];
+    const score = (sameNiche ? 12 : 0) + (sameCategory ? 6 : 0) +
+      (terms.length && jobTerms.length ? 4 : 0) + (job.location === current.location ? 3 : 0) +
+      (job.workplace === current.workplace && job.workplace !== "Not confirmed" ? 1 : 0);
+    return [{ job, score }];
+  });
+  related.sort((a, b) => b.score - a.score || b.job.firstSeenAt.localeCompare(a.job.firstSeenAt));
+  const companies = new Set<string>();
+  const result: JobListItem[] = [];
+  for (const { job } of related) {
+    if (companies.has(job.normalizedEmployer)) continue;
+    companies.add(job.normalizedEmployer);
+    result.push(toListItem(job, now));
+    if (result.length === 3) break;
+  }
+  return result;
 }
 
 /** Homepage helper: supplied dates only, with their provenance kept explicit. */
@@ -2171,12 +2507,16 @@ export function getStatePages(options: GetJobOptions = {}): StatePageEntry[] {
   const now = canonicalTimestamp(options.now ?? new Date(), "now");
   const snapshot = options.snapshot ?? resolveSnapshot(options.asOf, now);
   const jobs = snapshot.jobs.filter((job) => job.active && isPubliclyEligible(job));
+  const locations = new Map<string, ReturnType<typeof locationStateMatcher>>();
+  for (const { location } of jobs) {
+    if (!locations.has(location)) locations.set(location, locationStateMatcher(location));
+  }
   const states: StatePageEntry[] = [];
   for (const [name, code] of US_STATE_ALIASES) {
     let activeJobs = 0;
     let lastSeenAt: string | undefined;
     for (const job of jobs) {
-      if (!locationTermsMatch(code, job.location)) continue;
+      if (!locations.get(job.location)!(code)) continue;
       activeJobs += 1;
       const seenAt = job.evidenceCheckedAt ?? job.lastSeenAt;
       if (seenAt && (!lastSeenAt || seenAt > lastSeenAt)) lastSeenAt = seenAt;
@@ -2309,4 +2649,89 @@ export function getNewThisWeek(options: GetJobOptions & { perDay?: number } = {}
     if (day.items.length < perDay) day.items.push(toListItem(job, now));
   }
   return { total: jobs.length, newestFirstSeenAt: jobs[0]?.firstSeenAt, days };
+}
+
+/** Public terms only. Use the same visibility rules as the feed, with no extra reads. */
+export function getSearchSuggestions(snapshot: DemoSnapshot) {
+  type Entry = { name: string; count: number };
+  const titles = new Map<string, Entry>();
+  const companies = new Map<string, Entry>();
+  const places = new Map<string, Entry>();
+  function collect(entries: Map<string, Entry>, raw: string) {
+    const name = raw.trim().replace(/\s+/g, " ");
+    if (name.length < 2 || name.length > 58 || /\.\.\.|…|[<>@"]|https?:|^unknown$|^not (confirmed|specified|listed)$/i.test(name)) return;
+    const key = name.toLowerCase();
+    const entry = entries.get(key);
+    if (entry) entry.count++;
+    else entries.set(key, { name, count: 1 });
+  }
+
+  for (const job of snapshot.jobs) {
+    if (!job.active || job.firstSeenAt > snapshot.asOf || !isPubliclyEligible(job)) continue;
+    collect(companies, job.companyName);
+    if (job.titleQuality !== "truncated" && !isTruncatedJobTitle(job.title)) {
+      // Prefer reusable role names over titles ending in a cohort or a city.
+      const title = job.title.split(/\s+[-–—|]\s+|\s+\(|,\s/)[0];
+      if (title.length > 3 && !/^(?:20\d\d|intern(ship)?s?$|new grad$)|\b(remote|hybrid|on[- ]?site)\b/i.test(title)) {
+        collect(titles, title);
+      }
+    }
+    const location = job.location.trim();
+    if (!/[;|/]|\d+ locations|^multiple|^remote|^united states$|^usa$|^various/i.test(location) &&
+        location.split(",").length <= 2 && locationTermsMatch(location, location)) {
+      collect(places, location);
+    }
+  }
+
+  function popular(entries: Map<string, Entry>, limit: number) {
+    return Array.from(entries.values()).sort((a,b) => b.count - a.count || a.name.localeCompare(b.name, "en"))
+      .slice(0, limit).map(item => item.name);
+  }
+  return { titles: popular(titles, 550), companies: popular(companies, 650), places: popular(places, 350) };
+}
+
+/**
+ * For empty searches only. Count near misses in the existing snapshot without
+ * sorting or paging another feed. Keep source and visa requirements intact.
+ */
+export function broaderSearches(filters: JobFilters, snapshot: DemoSnapshot, now = new Date().toISOString()) {
+  const rules: Array<[keyof JobFilters, string]> = [
+    ["pay", "Any pay"], ["fresh", "Include earlier listings"], ["term", "Any term"], ["location", "Any location"],
+    ["remote", "All work settings"], ["company", "Any company"], ["level", "Both role levels"],
+    ["niche", "All specializations"], ["major", "All majors"], ["q", "Remove keywords"],
+  ];
+  const choices = rules.flatMap(([key, label]) => {
+    if (filters[key] === DEFAULT_FILTERS[key]) return [];
+    const next = { ...filters, [key]: DEFAULT_FILTERS[key] };
+    if (key === "major") next.niche = "all";
+    if (key === "pay") next.sort = "";
+    // Clearing the entire search already has a dedicated action.
+    const href = buildJobsUrl(next);
+    return href === "/jobs" ? [] : [{ key, label, href, total: 0 }];
+  });
+  if (!choices.length) return [];
+
+  const fixed = { ...DEFAULT_FILTERS, sponsorship: filters.sponsorship, unrestricted: filters.unrestricted, source: filters.source };
+  const checks = choices.map(({ key }) => ({ ...DEFAULT_FILTERS, [key]: filters[key] }));
+  for (const job of snapshot.jobs) {
+    if (!job.active || job.firstSeenAt > snapshot.asOf || !isPubliclyEligible(job) || !matchesFilters(job, fixed, now)) continue;
+    let missed = -1;
+    for (let i = 0; i < checks.length; i++) {
+      if (matchesFilters(job, checks[i], now)) continue;
+      if (missed !== -1 && !(choices[i].key === "major" && choices[missed].key === "niche")) {
+        missed = -2;
+        break;
+      }
+      missed = i;
+    }
+    if (missed < 0) continue;
+    choices[missed].total++;
+    if (choices[missed].key === "niche") {
+      const major = choices.find(option => option.key === "major");
+      if (major) major.total++;
+    }
+  }
+  return choices.filter((c, index) => c.total > 0 && !(c.key === "major" &&
+    choices[index - 1]?.key === "niche" && choices[index - 1].total === c.total))
+    .slice(0, 3).map(({ label, href, total }) => ({ label, href, total }));
 }

@@ -23,18 +23,18 @@ const fallbackFixture = {
   primary_source: "ashby:notion",
 };
 const fallbackDataUrl = `data:text/javascript;base64,${Buffer.from(
-  `export const BUNDLED_FALLBACK_CAPTURED_AT = "2026-08-31T22:15:17.000Z"; export const BUNDLED_FALLBACK_ROWS = ${JSON.stringify([fallbackFixture])};`,
+  `export async function getScheduledFeed() { return null; } export const BUNDLED_FALLBACK_CAPTURED_AT = "2026-08-31T22:15:17.000Z"; export const BUNDLED_FALLBACK_ROWS = ${JSON.stringify([fallbackFixture])};`,
 ).toString("base64")}`;
 const publicConfigSource = await readFile(new URL("../lib/supabase/public-config.ts", import.meta.url), "utf8");
 const publicConfigUrl = `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(publicConfigSource)).toString("base64")}`;
 const liveSource = await readFile(new URL("../lib/jobs/live.ts", import.meta.url), "utf8");
 let freshLiveModuleSequence = 0;
 
-async function loadFreshLiveModule(fallbackRows = [fallbackFixture]) {
+async function loadFreshLiveModule(fallbackRows = [fallbackFixture], scheduled = null) {
   freshLiveModuleSequence += 1;
   const marker = `fresh-${freshLiveModuleSequence}`;
   const freshFallbackUrl = `data:text/javascript;base64,${Buffer.from(
-    `export const BUNDLED_FALLBACK_CAPTURED_AT = "2026-08-31T22:15:17.000Z"; export const BUNDLED_FALLBACK_ROWS = ${JSON.stringify(fallbackRows)}; export const TEST_MARKER = ${JSON.stringify(marker)};`,
+    `export async function getScheduledFeed() { return ${JSON.stringify(scheduled)}; } export const BUNDLED_FALLBACK_CAPTURED_AT = "2026-08-31T22:15:17.000Z"; export const BUNDLED_FALLBACK_ROWS = ${JSON.stringify(fallbackRows)}; export const TEST_MARKER = ${JSON.stringify(marker)};`,
   ).toString("base64")}`;
   const source = stripTypeScriptTypes(liveSource)
     .replace(/from "\.\/index";/, `from "${domainUrl}";`)
@@ -274,7 +274,6 @@ test("a warm instance transfers only rows changed since its last sync", async ()
     assert.equal(second.asOf, "2026-09-05T17:15:00.000Z");
     assert.equal(transfers.length, 1, `one small page, not a full re-read: ${transfers.map((t) => `${t.url.search} (${t.rows})`).join(" | ")}`);
     assert.deepEqual(transfers[0].url.searchParams.getAll("updated_at"), [
-      "gt.2026-08-31T22:15:17.000Z",
       "gt.2026-09-05T16:59:00.000Z",
     ]);
     assert.equal(transfers[0].rows, 2);
@@ -364,68 +363,29 @@ test("a failed incremental sync keeps the last good store and reports why", asyn
   });
 });
 
-test("a cold start over the change budget reads only the newest discoveries", async () => {
-  // Most pending rows are updates to bundled listings; a few are new roles.
+test("a cold start over the change budget transfers no rows and serves the bundle", async () => {
   const rows = manyLiveRows(liveModule.MAX_ROWS_PER_SYNC + 1);
-  for (const row of rows) row.first_seen_at = "2026-08-30T06:15:00.000Z";
-  for (const row of rows.slice(0, 3)) row.first_seen_at = "2026-09-01T06:15:00.000Z";
   await withClockedRepository(rows, async (freshLive, { clock, transfers, probes }) => {
-    // Within a day of the bundle's capture, the partial snapshot is healthy.
+    // Within a day of the bundle's capture, deferring is healthy.
     clock.now = Date.parse("2026-09-01T10:00:00.000Z");
     const snapshot = await freshLive.getPublicJobsSnapshot();
     const health = freshLive.getPublicJobsFeedHealth();
+    assert.equal(transfers.length, 0, "no row pages over budget");
     assert.equal(probes.length, 1);
-    assert.equal(transfers.length, 1, "one page of new discoveries, not the whole backlog");
-    assert.deepEqual(transfers[0].url.searchParams.getAll("first_seen_at"), [
-      "gt.2026-08-31T22:15:17.000Z",
-      "lte.2026-09-01T10:00:00.000Z",
-    ]);
-    assert.equal(transfers[0].url.searchParams.get("order"), "first_seen_at.desc,id.asc");
-    assert.equal(transfers[0].rows, 3);
-    assert.equal(health.mode, "partial");
+    assert.equal(health.mode, "deferred");
     assert.equal(health.status, "healthy");
-    assert.equal(health.lastSyncMode, "partial");
-    assert.equal(health.lastSyncFetchedRows, 3);
     assert.equal(health.lastFailureCode, "sync_budget_exceeded");
     assert.equal(health.pendingRows, liveModule.MAX_ROWS_PER_SYNC + 1);
-    assert.equal(health.consecutiveFailures, 0, "a partial sync is not a failure");
-    assert.equal(health.fallbackCapturedAt, "2026-08-31T22:15:17.000Z");
-    for (const id of ["steady-0000", "steady-0001", "steady-0002"]) {
-      assert.ok(snapshot.jobs.some((job) => job.sourceRecordIds.includes(id)), `${id} is visible`);
-    }
-
-    // The partial snapshot is kept for 30 minutes so a stale bundle cannot
-    // multiply egress, and it never becomes an incremental baseline.
-    clock.now = Date.parse("2026-09-01T10:20:00.000Z");
-    transfers.length = 0;
-    probes.length = 0;
-    await freshLive.getPublicJobsSnapshot();
-    assert.equal(probes.length + transfers.length, 0, "no reads inside the partial interval");
-    clock.now = Date.parse("2026-09-01T10:31:00.000Z");
-    await freshLive.getPublicJobsSnapshot();
-    assert.equal(probes.length, 1);
-    assert.equal(probes[0].searchParams.getAll("updated_at").length, 1, "the next sync starts from the bundle again");
+    assert.equal(health.consecutiveFailures, 0, "a deferral is not a failure");
+    assert.equal(snapshot.fallbackCapturedAt, "2026-08-31T22:15:17.000Z");
+    assert.equal(snapshot.jobs.length, 1);
   });
   await withClockedRepository(rows, async (freshLive) => {
-    // Five days after capture the bundled rows are too old to call healthy,
-    // though new discoveries are still shown.
-    const snapshot = await freshLive.getPublicJobsSnapshot();
-    const health = freshLive.getPublicJobsFeedHealth();
-    assert.equal(health.mode, "partial");
-    assert.equal(health.status, "degraded");
-    assert.ok(snapshot.jobs.some((job) => job.sourceRecordIds.includes("steady-0000")));
-  });
-});
-
-test("a partial sync caps its transfer at the budget", async () => {
-  const rows = manyLiveRows(liveModule.MAX_ROWS_PER_SYNC + 1);
-  await withClockedRepository(rows, async (freshLive, { transfers }) => {
+    // Five days after capture the deferred bundle is too old to call healthy.
     await freshLive.getPublicJobsSnapshot();
     const health = freshLive.getPublicJobsFeedHealth();
-    assert.equal(health.mode, "partial");
-    assert.equal(transfers.reduce((sum, transfer) => sum + transfer.rows, 0), liveModule.MAX_ROWS_PER_SYNC);
-    assert.ok(transfers.every((transfer) => Number(transfer.url.searchParams.get("limit")) <= 1_000));
-    assert.equal(health.lastSyncFetchedRows, liveModule.MAX_ROWS_PER_SYNC);
+    assert.equal(health.mode, "deferred");
+    assert.equal(health.status, "degraded");
   });
 });
 
@@ -1469,4 +1429,28 @@ test("newly imported older listings do not outrank recent postings", () => {
   const page=queryJobs({}, {snapshot,now:'2026-08-31T22:15:00Z'});
   assert.equal(page.items[0].company,'ZZZ');
   assert.equal(page.items[1].freshnessKind,'reported');
+});
+
+test("a verified scheduled export catches up a deferred instance without transferring the large import", async () => {
+  const rows = manyLiveRows(2501);
+  await withClockedRepository(rows, async (original, { transfers }) => {
+    await original.getPublicJobsSnapshot();
+    assert.equal(original.getPublicJobsFeedHealth().mode, "deferred");
+    const updated = await loadFreshLiveModule(undefined, { rows, capturedAt: "2026-09-05T16:00:00.000Z" });
+    const snapshot = await updated.getPublicJobsSnapshot();
+    assert.equal(snapshot.jobs.length, rows.length);
+    assert.equal(updated.getPublicJobsFeedHealth().mode, "live");
+    assert.equal(transfers.reduce((sum, item) => sum + item.rows, 0), 0);
+  });
+});
+
+test("an invalid scheduled export cannot replace a verified fallback", async () => {
+  await withClockedRepository([], async () => {
+    const freshLive = await loadFreshLiveModule(undefined, {
+      rows: [{ id: "incomplete" }], capturedAt: "2026-09-05T16:00:00.000Z",
+    });
+    const snapshot = await freshLive.getPublicJobsSnapshot();
+    assert.equal(snapshot.jobs[0].title, fallbackFixture.title);
+    assert.equal(snapshot.fallbackCapturedAt, "2026-08-31T22:15:17.000Z");
+  });
 });

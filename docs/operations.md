@@ -1,6 +1,6 @@
 # Timley operations and recovery
 
-The public site remains account-free. Saved jobs, application statuses and private notes remain in the visitor's browser. Refresh requests send listing IDs only, never notes or application statuses.
+Browsing and tracking work without an account. Saved jobs, application statuses and private notes remain in the visitor's browser. Refresh requests send listing IDs only, never notes or application statuses.
 
 ## Reviewing reports
 
@@ -37,12 +37,14 @@ The reader now keeps each instance's delta rows in memory. After one full read, 
 ### How the feed stays inside the quota
 
 1. **Snapshot built into every production deployment.** `npm run build:vercel` first runs `scripts/export-feed-snapshot.mjs`. On production builds it reads the active listings of the last 90 days once (about 6,200 rows, roughly 10 MB of JSON and 1.5 MB compressed) and writes them over `data/fallback/`. Visitors and cold starts read jobs from the deployment, so they cost Supabase nothing. It reads 250-row pages and retries a page up to four times on a statement timeout, other 5xx, 408, 429 or a network error (waits of 2, 4 and 8 s); quota (402) and other client errors are not retried. A failed, incomplete or implausibly small export never fails the build: it keeps the committed snapshot and prints why. Previews and CI skip the export; set `TIMLEY_EXPORT_FEED=true` to force it, or `false` to disable it.
-2. **A rebuild after each import.** The `Refresh bundled feed` workflow calls a Vercel deploy hook at 01:05, 07:05, 13:05 and 19:05 UTC, twenty minutes after each import window. That is four exports a day, well under 1 GB of egress a month.
-3. **A per-sync budget.** Before reading rows, the site counts pending changes with a one-ID query. Above 2,500 rows (`MAX_ROWS_PER_SYNC`) it transfers nothing. It keeps serving its current data and checks again five minutes later. The health route reports this as `mode: "deferred"` with `pendingRows`. It stays healthy while the served data is under 26 hours old, which covers import windows before the rebuild lands. It turns degraded after that, which usually means the deploy hook or the export stopped working.
+2. **A scheduled export after imports.** The `Refresh bundled feed` workflow runs at 01:05, 07:05, 13:05 and 19:05 UTC. Without a deploy hook it uses a short-lived GitHub Actions OIDC token to request a server-side export via `POST /api/internal/refresh-feed`. Only the production branch's scheduled or manually dispatched workflow is accepted. The production function reads the same public columns as the build, validates the count and IDs, and writes compressed, versioned chunks to regional Vercel Runtime Cache. It reads each chunk back before publishing the version pointer. A live sync can then switch to the newer verified copy after checking its digest and feed health. Eviction or an unavailable cache leaves the last good snapshot or deployment bundle available.
+3. **A per-sync budget.** Before reading rows, the site counts pending changes with a one-ID query. Above 2,500 rows (`MAX_ROWS_PER_SYNC`) it transfers nothing. It keeps serving its current data and checks again five minutes later. The health route reports this as `mode: "deferred"` with `pendingRows`. It stays healthy while the served data is under 26 hours old, which covers import windows before the scheduled export lands. It turns degraded after that, which usually means the scheduled export or deployment needs attention.
 4. **Incremental reads.** Warm instances fetch only rows changed since their previous read, as described above.
 5. **A 90-day window.** A listing leaves the public feed, sitemap and export once its first observation or its posting date is more than 90 days old (`RETENTION_DAYS`). Rows stay in the database; nothing is deleted.
 
-**One-time setup:** in Vercel open the project's Settings, then Git, then Deploy Hooks. Create a hook for the production branch (`claude/internship-tracker-app-05orfv`). Save its URL as the GitHub Actions secret `VERCEL_DEPLOY_HOOK_URL`. Until then the workflow only warns, and the bundle refreshes whenever production is redeployed.
+To verify the schedule, run `Refresh bundled feed` on `claude/internship-tracker-app-05orfv` and look for `published` or `already refreshed` in the logs. Check `/api/health/jobs` after the next five-minute sync. A 403 indicates a rejected workflow identity or a nonproduction environment. A 503 means the export or cache publication failed. A production rebuild also refreshes the bundle. Setting the optional GitHub Actions secret `VERCEL_DEPLOY_HOOK_URL` to a production-branch Vercel deploy hook selects that rebuild path instead of the runtime publication.
+
+The home page, search results and pay guide check for newer public data every five minutes while visible and online. A preview, pending application prompt or expanded results can delay updates. The displayed time refers to the snapshot, which may predate the most recent check. Search URLs support `pay=listed`, `pay=hour`, `pay=year` and whole-dollar lower bounds like `pay=hour-25` or `pay=year-75000`. Only a specific period supports `sort=pay`. Alerts and the inbox retain discovery order.
 
 Budget: 4 exports a day at about 1.5 MB is roughly 0.2 GB a month. Incremental reads between rebuilds are usually a few hundred employer-evidence rows. A worst-case sync is capped at about 0.6 MB. Health checks and alias lookups are a few hundred bytes each.
 
@@ -69,3 +71,34 @@ The repository's importer checksum is `b23277ff98502497b3dc5ff1eef4f7e9ddb9c2076
 **Deploying the importer.** The `Deploy ingest function` workflow does this. It runs when a push to the production branch changes `supabase/functions/ingest/`, and can also be started by hand from the Actions tab. It fails if `manifest.ts` is stale, runs the Deno tests, and deploys with the Supabase CLI (`--no-verify-jwt`, because the handler checks its own Vault credential). It then waits until the function's `x-ingest-code-version` header reports the new checksum, and only then writes that checksum to `app_meta.ingest_settings.expected_ingest_code_version`. It needs the GitHub Actions secret `SUPABASE_ACCESS_TOKEN`, a personal access token from Supabase (Account, then Access Tokens). Without it the workflow runs the checks and warns instead of deploying. To roll back, revert the change on the production branch; the workflow redeploys the previous source.
 
 **Simplify and the Edge CPU limit.** The Simplify lists keep every listing ever published, about 37,000 rows of which ~4,400 are open. Every Simplify run failed from September 11 at 18:15 onward with `WORKER_RESOURCE_LIMIT` ("CPU Time exceeded"): the importer schema-validated every row and recompiled hundreds of location and term regular expressions for each job. The adapter now drops closed and hidden rows before validation, parses one feed at a time, skips postings older than 90 days, and compiles the patterns once. On the real feeds this cut the run from about 1.6 s to 1.07 s of CPU, and the database payload for the same input was byte-identical before the 90-day cutoff was added. If `ingest_source_runs` stops showing Simplify, check `function_logs` for "CPU Time exceeded".
+
+## Daily picks
+
+The `passkey_matches` migration and the `matches` Edge Function are independent of ingestion. Deploy the latter with `supabase functions deploy matches` from the repository root against the linked project. The handler verifies WebAuthn or a server-issued opaque session itself, so its gateway JWT setting is disabled. Keep the service credential in the function runtime. Client roles have no access to the match tables or challenge procedure.
+
+A passkey identifies one account. A synced passkey can sign in on another device. There is no email recovery. Sign-out revokes one session. Deleting an account removes the synced preferences and all sessions. Device-local data and the passkey in the password manager remain separate. Allow public key creation and authentication only on the same origin.
+
+For release verification use a temporary browser and a virtual authenticator on the production domain. Create a passkey, save new filters, sign out, sign back in, check the synced filters, and delete that temporary account. Check that cross-origin and unauthenticated updates fail. Never use a real job application to test submission. Use a local form with a prevented submit event and count confirmations.
+
+## New since your last check
+
+`GET /api/jobs/new` takes the shareable job filters plus `since` (a UTC timestamp) or `days` (1 to 7). It returns roles first discovered after that time, up to the snapshot's coverage time. The answer is newest first, with the job ID breaking ties, in pages of 60. Cursors are bound to the filters and snapshot, and a changed snapshot answers 409. The response reports `coveredThrough` (the fallback capture time when a refresh failed), `latestFoundAt` and `freshness`: `current`, `fallback`, or `quiet` when nothing was discovered in 48 hours. The route reads `getPublicJobsSnapshot` only. It adds no database query and no importer change.
+
+The browser keeps checkpoints, reviewed IDs and dismissals under `timley:inbox:v1`. Writes re-read storage first, so a second tab's review survives, and Undo refuses to overwrite a later review from another tab. Damaged storage is repaired and reported. Blocked storage works for the current visit only. To check a release, save two overlapping searches, choose a starting point, dismiss and restore a role, then save one and undo. Mark reviewed, undo that, and reload. Check that a canceled or offline load leaves **Mark reviewed** disabled.
+
+## Application prep price research
+
+After downloading a non-example brief, students can answer one optional question about paying $5 per month for résumé matching and interview prep. The feature is free. There is no checkout, enrollment or payment. Dismissal sends nothing. A local flag suppresses the question after a successful answer or dismissal when browser storage works.
+
+The website accepts a single fixed choice at `POST /api/prep-feedback` with a 64-byte JSON limit, no cookie dependency and a same-origin check. The migration `20261215061840_prep_price_feedback.sql` adds a public write-only RPC backed by a private function with a fixed search path. It stores only hourly totals. Read these with the project's trusted SQL editor.
+
+```sql
+select coalesce(sum(interested), 0) as yes,
+       coalesce(sum(unsure), 0) as maybe,
+       coalesce(sum(free_only), 0) as no
+from public.prep_price_feedback
+where hour_bucket >= date_trunc('hour', now()) - interval '28 days'
+  and hour_bucket < date_trunc('hour', now());
+```
+
+These self-selected responses cover the last 672 complete hours. The poll has no unique visitor count. The RPC accepts at most 300 votes per hour across all callers. Repeats and direct API writes are possible. Treat the numbers as a signal for follow-up research. They cannot establish conversion, retention or revenue. If the service is unavailable the student can retry or dismiss. Test the interface with a mocked endpoint and verify successful database writes only inside a rolled-back transaction.

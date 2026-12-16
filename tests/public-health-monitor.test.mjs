@@ -35,9 +35,6 @@ test('monitor explains a quota restriction and ignores unsafe failure text', () 
   assert.equal(describeUnhealthy({ lastFailureCode: '::error::injected\nline', fallbackCapturedAt: 'not a date' }), '');
   assert.equal(describeUnhealthy(null), '');
 });
-test('monitor accepts new discoveries served on top of a recent bundle', () => {
-  assert.equal(validatePublicHealth({ ...healthy(), mode: 'partial' }, now).canonicalJobs, 100);
-});
 test('stale alert waits for lasting problems', () => {
   assert.equal(staleReason(healthy(), now), null);
   assert.equal(staleReason({ ...healthy(), fallbackCapturedAt: '2026-09-05T00:00:00Z' }, now), null, 'six hours old is not stale yet');
@@ -50,7 +47,7 @@ test('stale alert names an old bundle and sources that stopped importing', () =>
   data.ingestion.sources.push({ source: '::error::injected', lastSuccessAt: '2020-01-01T00:00:00Z' });
   assert.equal(
     staleReason(data, now),
-    'Visitors are seeing bundled data captured 2026-09-01T04:46:02.401Z. Check that the VERCEL_DEPLOY_HOOK_URL secret is set and the Refresh bundled feed workflow is rebuilding production.\n' +
+    'Visitors are seeing bundled data captured 2026-09-01T04:46:02.401Z. Check that the Refresh bundled feed workflow is running and its last run succeeded.\n' +
     'Source simplify has not imported since 2026-08-01T06:15:05.000Z.\n' +
     'Source speedyapply has never imported successfully.',
   );

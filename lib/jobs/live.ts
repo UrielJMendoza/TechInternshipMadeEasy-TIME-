@@ -18,6 +18,7 @@ import {
 import {
   BUNDLED_FALLBACK_CAPTURED_AT,
   BUNDLED_FALLBACK_ROWS,
+  getScheduledFeed,
 } from "./fallback-data";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase/public-config";
 
@@ -41,12 +42,6 @@ const FULL_RESYNC_INTERVAL_MS = 6 * 60 * 60_000;
 export const MAX_ROWS_PER_SYNC = 2_500;
 // Serving deferred data stays healthy while it is younger than this.
 const MAX_DEFERRED_DATA_AGE_MS = 26 * 60 * 60_000;
-// A cold sync over the budget does not give up: it reads the newest roles
-// discovered since the bundle (at most MAX_ROWS_PER_SYNC rows) so visitors
-// still see new listings when a production rebuild is overdue. Updates to
-// bundled rows wait for the next full sync or rebuild. Partial snapshots are
-// kept longer than live ones so a stale bundle cannot multiply egress.
-const PARTIAL_REFRESH_INTERVAL_MS = 30 * 60_000;
 // Listings older than this leave the public feed. The cutoff never moves
 // past the bundle's own capture window, so an old bundle still shows its jobs.
 export const RETENTION_DAYS = 90;
@@ -86,7 +81,7 @@ type JobsPage = {
 
 export type PublicJobsFeedHealth = {
   status: "starting" | "healthy" | "degraded";
-  mode: "uninitialized" | "live" | "partial" | "deferred" | "verified-fallback";
+  mode: "uninitialized" | "live" | "deferred" | "verified-fallback";
   snapshotAt: string | null;
   fallbackCapturedAt: string | null;
   lastAttemptAt: string | null;
@@ -103,12 +98,12 @@ export type PublicJobsFeedHealth = {
   duplicateDeltaIds: number;
   refreshDurationMs: number | null;
   /** Whether the last successful sync read every delta row or only changes. */
-  lastSyncMode: "full" | "incremental" | "partial" | null;
+  lastSyncMode: "full" | "incremental" | null;
   /** Rows transferred by the last sync; a full read is the expensive path. */
   lastSyncFetchedRows: number;
   /** Sanitized code for the last failed refresh, such as `upstream_http_402`. */
   lastFailureCode: string | null;
-  /** Changed rows waiting when a sync was deferred or only partly read for exceeding the budget. */
+  /** Changed rows waiting when a sync was deferred for exceeding the budget. */
   pendingRows: number | null;
   /** Rows hidden because the listing is older than the retention window. */
   expiredRows: number;
@@ -125,6 +120,7 @@ type DeltaRowStore = {
   /** When the last successful read began; the next one starts before it. */
   syncStartedAt: number;
   fullSyncedAt: number;
+  baseline: Baseline;
 };
 
 type SnapshotBuildResult = {
@@ -133,18 +129,23 @@ type SnapshotBuildResult = {
   invalidRows: number;
 };
 
+// An export is immutable. A refresh captures one baseline before it starts
+// so concurrent pagination requests cannot combine different snapshots.
+type Baseline = { capturedAt: string; rows: readonly unknown[] };
+let baseline: Baseline = { capturedAt: BUNDLED_FALLBACK_CAPTURED_AT, rows: BUNDLED_FALLBACK_ROWS };
+
 let feedHealth: PublicJobsFeedHealth = {
   status: "starting",
   mode: "uninitialized",
   snapshotAt: null,
-  fallbackCapturedAt: BUNDLED_FALLBACK_CAPTURED_AT,
+  fallbackCapturedAt: baseline.capturedAt,
   lastAttemptAt: null,
   lastSuccessAt: null,
   nextRetryAt: null,
   consecutiveFailures: 0,
-  baselineRows: BUNDLED_FALLBACK_ROWS.length,
+  baselineRows: baseline.rows.length,
   deltaRows: 0,
-  mergedRows: BUNDLED_FALLBACK_ROWS.length,
+  mergedRows: baseline.rows.length,
   mappedRows: 0,
   canonicalJobs: 0,
   activeJobs: 0,
@@ -190,7 +191,7 @@ class DeferredSyncError extends Error {
 }
 
 function retentionCutoffMs(asOf: string): number {
-  return Math.min(Date.parse(asOf), Date.parse(BUNDLED_FALLBACK_CAPTURED_AT)) - RETENTION_DAYS * 86_400_000;
+  return Math.min(Date.parse(asOf), Date.parse(baseline.capturedAt)) - RETENTION_DAYS * 86_400_000;
 }
 
 /**
@@ -873,13 +874,13 @@ export function createLiveSnapshotFromRows(
 export function createBundledFallbackSnapshot(asOfInput: string | Date): DemoSnapshot {
   const asOf = new Date(asOfInput).toISOString();
   const cutoffMs = retentionCutoffMs(asOf);
-  const retained = BUNDLED_FALLBACK_ROWS.filter((row) =>
+  const retained = baseline.rows.filter((row) =>
     typeof row !== "object" || row === null || withinRetention(row as LiveJobRow, cutoffMs)
   );
   const snapshot = createLiveSnapshotFromRows(retained, asOf);
   return Object.freeze({
     ...snapshot,
-    fallbackCapturedAt: BUNDLED_FALLBACK_CAPTURED_AT,
+    fallbackCapturedAt: baseline.capturedAt,
   });
 }
 
@@ -888,11 +889,10 @@ function parseTotal(contentRange: string | null): number | null {
   return match ? Number(match[1]) : null;
 }
 
-function deltaQueryUrl(select: string, snapshotAt: string, changedAfter?: string): URL {
+function deltaQueryUrl(select: string, snapshotAt: string, changedAfter: string): URL {
   const url = new URL("/rest/v1/jobs", SUPABASE_URL);
   url.searchParams.set("select", select);
-  url.searchParams.append("updated_at", `gt.${BUNDLED_FALLBACK_CAPTURED_AT}`);
-  if (changedAfter) url.searchParams.append("updated_at", `gt.${changedAfter}`);
+  url.searchParams.append("updated_at", `gt.${changedAfter}`);
   // The repository stores current rows, not historical row versions. Filtering
   // their mutable updated_at by this bucket would hide recently refreshed jobs
   // and resurrect older bundled copies of jobs that just closed. Only discovery
@@ -904,7 +904,7 @@ function deltaQueryUrl(select: string, snapshotAt: string, changedAfter?: string
 }
 
 /** Count pending rows without transferring them (one ID at most). */
-async function countDeltaRows(snapshotAt: string, changedAfter?: string): Promise<number> {
+async function countDeltaRows(snapshotAt: string, changedAfter: string): Promise<number> {
   const url = deltaQueryUrl("id", snapshotAt, changedAfter);
   url.searchParams.set("limit", "1");
   const response = await fetch(url, {
@@ -922,7 +922,7 @@ async function fetchJobsDeltaPage(
   offset: number,
   snapshotAt: string,
   includeCount = false,
-  changedAfter?: string,
+  changedAfter: string,
 ): Promise<JobsPage> {
   const url = deltaQueryUrl(SELECT_FIELDS, snapshotAt, changedAfter);
   url.searchParams.set("limit", String(PAGE_SIZE));
@@ -948,7 +948,7 @@ async function fetchJobsDeltaPage(
   };
 }
 
-async function fetchAllDeltaRows(snapshotAt: string, changedAfter?: string): Promise<LiveJobRow[]> {
+async function fetchAllDeltaRows(snapshotAt: string, changedAfter: string): Promise<LiveJobRow[]> {
   const first = await fetchJobsDeltaPage(0, snapshotAt, true, changedAfter);
   if (first.rows.length < PAGE_SIZE) {
     if (first.total !== null && first.rows.length !== first.total) {
@@ -978,47 +978,11 @@ async function fetchAllDeltaRows(snapshotAt: string, changedAfter?: string): Pro
   }
 }
 
-/**
- * Read the newest roles first discovered after the bundle was captured, up to
- * the sync budget. Used only when a cold sync is over budget, so the feed keeps
- * showing new listings instead of freezing on the bundle.
- */
-async function fetchNewDiscoveries(snapshotAt: string): Promise<LiveJobRow[]> {
-  const rowsById = new Map<string, LiveJobRow>();
-  for (let offset = 0; offset < MAX_ROWS_PER_SYNC; offset += PAGE_SIZE) {
-    const url = new URL("/rest/v1/jobs", SUPABASE_URL);
-    url.searchParams.set("select", SELECT_FIELDS);
-    url.searchParams.append("first_seen_at", `gt.${BUNDLED_FALLBACK_CAPTURED_AT}`);
-    url.searchParams.append("first_seen_at", `lte.${snapshotAt}`);
-    url.searchParams.set("order", "first_seen_at.desc,id.asc");
-    url.searchParams.set("limit", String(Math.min(PAGE_SIZE, MAX_ROWS_PER_SYNC - offset)));
-    url.searchParams.set("offset", String(offset));
-    const response = await fetch(url, {
-      cache: "no-store",
-      headers: { Accept: "application/json", apikey: SUPABASE_PUBLISHABLE_KEY },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!response.ok) throw new Error(`upstream_http_${response.status}`);
-    const payload: unknown = await response.json();
-    if (!Array.isArray(payload)) throw new Error("upstream_invalid_json_shape");
-    for (const row of payload) {
-      if (typeof row !== "object" || row === null) continue;
-      const id = requiredText((row as LiveJobRow).id);
-      // An import can shift rows between pages; the first copy read wins.
-      if (id && !rowsById.has(id)) rowsById.set(id, row as LiveJobRow);
-    }
-    if (payload.length < PAGE_SIZE) break;
-  }
-  return [...rowsById.values()];
-}
-
 type DeltaSync = {
   store: DeltaRowStore;
-  mode: "full" | "incremental" | "partial";
+  mode: "full" | "incremental";
   fetchedRows: number;
   duplicateIds: number;
-  /** Rows still waiting after a partial sync; the store must not be kept. */
-  pendingRows: number | null;
 };
 
 function laterIso(left: string, right: string): string {
@@ -1034,7 +998,9 @@ function laterIso(left: string, right: string): string {
  */
 async function syncDeltaRows(admitThrough: string): Promise<DeltaSync> {
   const now = Date.now();
-  const previous = deltaRowStore;
+  const newer = await getScheduledFeed(baseline.capturedAt);
+  const selected = newer && newer.capturedAt > baseline.capturedAt ? newer : baseline;
+  const previous = deltaRowStore?.baseline === selected ? deltaRowStore : null;
   const incremental = previous !== null && now - previous.fullSyncedAt < FULL_RESYNC_INTERVAL_MS;
   const admittedThrough = incremental ? laterIso(previous.admittedThrough, admitThrough) : admitThrough;
   // Anything changed after the previous read began carries a later
@@ -1043,34 +1009,13 @@ async function syncDeltaRows(admitThrough: string): Promise<DeltaSync> {
   // one snapshot interval before that read, well inside the overlap.
   const changedAfter = incremental
     ? laterIso(
-        BUNDLED_FALLBACK_CAPTURED_AT,
+        selected.capturedAt,
         new Date(previous.syncStartedAt - INCREMENTAL_OVERLAP_MS).toISOString(),
       )
-    : undefined;
+    : selected.capturedAt;
 
   const pendingRows = await countDeltaRows(admittedThrough, changedAfter);
-  if (pendingRows > MAX_ROWS_PER_SYNC) {
-    // A warm instance already serves a recent live snapshot: keep it.
-    if (incremental) throw new DeferredSyncError(pendingRows);
-    // A cold instance would otherwise freeze on the bundle until the next
-    // rebuild, so read the newest discoveries within the budget instead.
-    const discovered = await fetchNewDiscoveries(admittedThrough);
-    return {
-      store: {
-        rowsById: new Map(discovered.flatMap((row) => {
-          const id = requiredText(row.id);
-          return id ? [[id, row] as const] : [];
-        })),
-        admittedThrough,
-        syncStartedAt: now,
-        fullSyncedAt: now,
-      },
-      mode: "partial",
-      fetchedRows: discovered.length,
-      duplicateIds: 0,
-      pendingRows,
-    };
-  }
+  if (pendingRows > MAX_ROWS_PER_SYNC) throw new DeferredSyncError(pendingRows);
   const fetched = await fetchAllDeltaRows(admittedThrough, changedAfter);
   const rowsById = new Map(incremental ? previous.rowsById : []);
   for (const row of fetched) {
@@ -1080,6 +1025,7 @@ async function syncDeltaRows(admitThrough: string): Promise<DeltaSync> {
   return {
     store: {
       rowsById,
+      baseline: selected,
       admittedThrough,
       syncStartedAt: now,
       fullSyncedAt: incremental ? previous.fullSyncedAt : now,
@@ -1087,7 +1033,6 @@ async function syncDeltaRows(admitThrough: string): Promise<DeltaSync> {
     mode: incremental ? "incremental" : "full",
     fetchedRows: fetched.length,
     duplicateIds: duplicateRowIds(fetched),
-    pendingRows: null,
   };
 }
 
@@ -1100,9 +1045,9 @@ function rowsAdmittedBy(store: DeltaRowStore, snapshotAt: string): LiveJobRow[] 
   });
 }
 
-function mergedVerifiedRows(deltaRows: readonly LiveJobRow[]): LiveJobRow[] {
+function mergedVerifiedRows(deltaRows: readonly LiveJobRow[], base: Baseline): LiveJobRow[] {
   const rowsById = new Map<string, LiveJobRow>();
-  for (const candidate of BUNDLED_FALLBACK_ROWS) {
+  for (const candidate of base.rows) {
     if (typeof candidate !== "object" || candidate === null) continue;
     const row = candidate as LiveJobRow;
     const id = requiredText(row.id);
@@ -1128,8 +1073,8 @@ function duplicateRowIds(rows: readonly LiveJobRow[]): number {
 }
 
 function minimumVerifiedRowCount(): number {
-  if (BUNDLED_FALLBACK_ROWS.length < 10) return BUNDLED_FALLBACK_ROWS.length;
-  return Math.floor(BUNDLED_FALLBACK_ROWS.length * MIN_VERIFIED_FEED_RATIO);
+  if (baseline.rows.length < 10) return baseline.rows.length;
+  return Math.floor(baseline.rows.length * MIN_VERIFIED_FEED_RATIO);
 }
 
 async function refreshPublicJobsSnapshot(asOf?: string): Promise<DemoSnapshot> {
@@ -1140,7 +1085,7 @@ async function refreshPublicJobsSnapshot(asOf?: string): Promise<DemoSnapshot> {
   feedHealth = { ...feedHealth, lastAttemptAt: isoNow() };
   feedLog("info", "refresh_started", {
     snapshotAt,
-    baselineRows: BUNDLED_FALLBACK_ROWS.length,
+    baselineRows: baseline.rows.length,
   });
 
   const sync = await syncDeltaRows(laterIso(snapshotAt, currentSnapshotBoundary()));
@@ -1152,7 +1097,7 @@ async function refreshPublicJobsSnapshot(asOf?: string): Promise<DemoSnapshot> {
     duplicateDeltaIds,
   };
   if (duplicateDeltaIds > 0) throw new Error("duplicate_delta_ids");
-  const mergedRows = mergedVerifiedRows(deltaRows);
+  const mergedRows = mergedVerifiedRows(deltaRows, sync.store.baseline);
   feedHealth = { ...feedHealth, mergedRows: mergedRows.length };
   if (mergedRows.length < minimumVerifiedRowCount()) throw new Error("catastrophic_feed_shrink");
   const cutoffMs = retentionCutoffMs(snapshotAt);
@@ -1171,26 +1116,29 @@ async function refreshPublicJobsSnapshot(asOf?: string): Promise<DemoSnapshot> {
     activeJobs,
     invalidRows: built.invalidRows,
   };
-  const minActiveJobs = BUNDLED_FALLBACK_ROWS.length < 10
-    ? Math.min(1, BUNDLED_FALLBACK_ROWS.length)
-    : Math.floor(BUNDLED_FALLBACK_ROWS.length * 0.45);
+  const baselineCount = Math.max(baseline.rows.length, sync.store.baseline.rows.length);
+  const minActiveJobs = baselineCount < 10
+    ? Math.min(1, baselineCount)
+    : Math.floor(baselineCount * 0.45);
   if (activeJobs < minActiveJobs) throw new Error("catastrophic_active_feed_shrink");
 
   const finishedAt = isoNow();
-  const partial = sync.mode === "partial";
-  // A partial snapshot shows new roles, but bundled rows may be out of date,
-  // so it is healthy only while the bundle itself is recent.
-  const bundleFresh = Date.now() - Date.parse(BUNDLED_FALLBACK_CAPTURED_AT) <= MAX_DEFERRED_DATA_AGE_MS;
+  // Commit only a validated export. A slower concurrent request must never
+  // replace it with an older baseline or incompatible delta rows.
+  if (sync.store.baseline.capturedAt >= baseline.capturedAt) {
+    baseline = sync.store.baseline;
+    deltaRowStore = sync.store;
+  }
   feedHealth = {
-    status: partial && !bundleFresh ? "degraded" : "healthy",
-    mode: partial ? "partial" : "live",
+    status: "healthy",
+    mode: "live",
     snapshotAt,
-    fallbackCapturedAt: partial ? BUNDLED_FALLBACK_CAPTURED_AT : null,
+    fallbackCapturedAt: null,
     lastAttemptAt: feedHealth.lastAttemptAt,
     lastSuccessAt: finishedAt,
     nextRetryAt: null,
     consecutiveFailures: 0,
-    baselineRows: BUNDLED_FALLBACK_ROWS.length,
+    baselineRows: baseline.rows.length,
     deltaRows: deltaRows.length,
     mergedRows: mergedRows.length,
     mappedRows: built.mappedRows,
@@ -1201,17 +1149,13 @@ async function refreshPublicJobsSnapshot(asOf?: string): Promise<DemoSnapshot> {
     refreshDurationMs: Date.now() - startedAt,
     lastSyncMode: sync.mode,
     lastSyncFetchedRows: sync.fetchedRows,
-    lastFailureCode: partial ? "sync_budget_exceeded" : null,
-    pendingRows: sync.pendingRows,
+    lastFailureCode: null,
+    pendingRows: null,
     expiredRows: mergedRows.length - rows.length,
   };
-  // A partial read is not a baseline for incremental syncs: rows it skipped
-  // would never be fetched. The next sync starts from the bundle again.
-  if (!partial) deltaRowStore = sync.store;
-  feedLog(partial ? "warn" : "info", partial ? "refresh_partial_over_budget" : "refresh_succeeded", {
+  feedLog("info", "refresh_succeeded", {
     snapshotAt,
     syncMode: sync.mode,
-    pendingRows: sync.pendingRows,
     fetchedRows: sync.fetchedRows,
     deltaRows: deltaRows.length,
     mergedRows: mergedRows.length,
@@ -1312,15 +1256,13 @@ export async function getPublicJobsSnapshot(asOf?: string): Promise<DemoSnapshot
       const refreshedAt = Date.now();
       return rememberSnapshot(snapshot, {
         latest: !asOf,
-        latestExpiresAt: feedHealth.mode === "partial"
-          ? refreshedAt + PARTIAL_REFRESH_INTERVAL_MS
-          : (Math.floor(refreshedAt / SNAPSHOT_INTERVAL_MS) + 1) * SNAPSHOT_INTERVAL_MS,
+        latestExpiresAt: (Math.floor(refreshedAt / SNAPSHOT_INTERVAL_MS) + 1) * SNAPSHOT_INTERVAL_MS,
       });
     })
     .catch((error: unknown) => {
       const fallback = unavailableSnapshot(snapshotAt, staleSnapshot);
       const failedAt = Date.now();
-      const servedCapturedAt = fallback.fallbackCapturedAt ?? BUNDLED_FALLBACK_CAPTURED_AT;
+      const servedCapturedAt = fallback.fallbackCapturedAt ?? baseline.capturedAt;
       // Deferring an over-budget sync is expected during imports and is not
       // a failure: keep serving recent data and probe again next boundary.
       const deferred = error instanceof DeferredSyncError;

@@ -212,3 +212,229 @@ test("analytics loads only from this origin, which the page CSP already allows",
   assert.match(policy, /script-src 'self'/);
   assert.match(policy, /connect-src 'self'/);
 });
+
+test("autofill accepts only short profile strings and never exports saved notes", async () => {
+  const { parseProfile, withFullName } = await import("../extension/profile.js");
+  const profile = parseProfile(JSON.stringify({
+    first: " Ren ", last: "Lee", note: "Private", status: "applied",
+    email: {}, school: "a".repeat(400), phone: null, github: "  ", full: "override",
+  }));
+  assert.deepEqual(profile, { first: "Ren", last: "Lee", school: "a".repeat(300) });
+  assert.equal(withFullName(profile).full, "Ren Lee");
+  assert.equal(withFullName({ first: "Ren" }).full, undefined);
+  for (const raw of ["", null, "null", "[]", "bad"]) assert.deepEqual(parseProfile(raw), {});
+});
+
+test("the downloadable extension contains the reviewed scripts and has no background or broad browsing permissions", async () => {
+  const { unzipSync } = await import("fflate");
+  const files = unzipSync(await readFile(new URL("../public/timley-autofill.zip", import.meta.url)));
+  assert.deepEqual(Object.keys(files).sort(), ["favicon.png", "fields.js", "manifest.json", "popup.css", "popup.html", "popup.js", "profile.js"]);
+  for (const [name, bytes] of Object.entries(files)) {
+    if (name === "favicon.png") continue;
+    assert.deepEqual(Buffer.from(bytes), await readFile(new URL("../extension/" + name, import.meta.url)));
+  }
+  const manifest = JSON.parse(Buffer.from(files["manifest.json"]).toString());
+  assert.deepEqual(manifest.permissions, ["activeTab", "scripting"]);
+  assert.deepEqual(manifest.host_permissions, ["https://timley.dev/*"]);
+  assert.equal(manifest.background, undefined);
+  assert.equal(manifest.content_scripts, undefined);
+});
+
+test("extension scans without values, respects edits and opt-outs, and skips sensitive fields", async () => {
+  const { applicationFields } = await import("../extension/fields.js");
+  const { runInNewContext } = await import("node:vm");
+  class Input {
+    type = "text";
+    events = [];
+    constructor(name, label = "", overrides = {}) {
+      this.name = name;
+      this.label = label;
+      this.value = "";
+      Object.assign(this, overrides);
+    }
+    get value() { return this.current; }
+    set value(next) { this.current = next; }
+    getAttribute(name) { return name === "aria-label" ? this.label : ""; }
+    getBoundingClientRect() { return { width: 100, height: 30, right: 120, bottom: 50 }; }
+    getClientRects() { return [this.getBoundingClientRect()]; }
+    matches() { return false; }
+    closest() { return null; }
+    checkVisibility() { return true; }
+    dispatchEvent(event) { this.events.push(event.type); }
+  }
+  const fields = [
+    new Input("first_name"), new Input("lastName"), new Input("q1", "LinkedIn Profile URL"),
+    new Input("email", "Email address", { type: "email" }), new Input("phone", "Phone", { value: "existing" }),
+    new Input("name", "Emergency contact name"), new Input("school", "", { checkVisibility: () => false }),
+    new Input("country", "Do you need sponsorship?"), new Input("city", "", { type: "password" }),
+    new Input("year", "", { type: "checkbox" }), new Input("major", "", { matches: () => true }),
+  ];
+  const scan = runInNewContext(`(${applicationFields})`, {
+    document: { querySelectorAll: () => fields, getElementById: () => null },
+    HTMLInputElement: Input, window: { scrollY: 0 }, Event,
+  });
+  assert.deepEqual([...scan()], ["first", "last", "linkedin", "email"]);
+  assert.ok(fields.every(field => field.events.length === 0));
+  fields[0].value = "user edit";
+  const filled = scan({ first: "Ren", last: "Bell", linkedin: "https://example.org/ren", phone: "555" });
+  assert.deepEqual([...filled], ["last", "linkedin"]);
+  assert.equal(fields[0].value, "user edit");
+  assert.deepEqual(fields[1].events, ["input", "change"]);
+  assert.equal(fields[3].value, "");
+  assert.equal(fields[4].value, "existing");
+  assert.ok(fields.slice(5).every(field => !field.value));
+});
+
+test("daily preferences only store supported filters and exclude private applicant data", async () => {
+  const { preferences } = await import(await moduleUrl("../supabase/functions/matches/preferences.ts"));
+  const { matchQuery, dailyPicks } = await import(await moduleUrl("../lib/daily-picks.ts"));
+  const input = { field: "data", role: "internship", location: "Austin", keyword: "Risk", remote: true };
+  assert.deepEqual(preferences({ ...input, note: "private", email: "private" }), input);
+  for (const extra of [{ field: "constructor" }, { field: "marketing" }, { location: "a".repeat(100) }, { remote: "yes" }]) {
+    assert.equal(preferences({ ...input, ...extra }), null);
+  }
+  assert.equal(matchQuery(input), "level=internship&major=computer-science&niche=data-ml&q=Risk&location=Austin&remote=true");
+  const jobs = ["Acme", "ACME", "Jones", "Third", "Fourth", "Fifth"].map((company, i) => ({ id: "role" + i, company }));
+  jobs[3].legacyIds = ["old"];
+  const result = dailyPicks(jobs, new Set(["role4", "old"]));
+  assert.deepEqual(result.map(job => job.id), ["role0", "role2", "role5", "role1"]);
+  assert.equal(dailyPicks(jobs, new Set()).length, 5);
+});
+
+test("résumé paste fills only missing details and leaves existing answers untouched", async () => {
+  const { fromResume } = await import(await moduleUrl("../lib/resume-import.ts"));
+  const text = "Ren Lee\nren@example.org · (303) 555-0101\nlinkedin.com/in/ren-lee | github.com/renlee\nState University\nExpected Graduation: May 2028";
+  assert.deepEqual(fromResume(text, { first: "Renee", school: "Local College" }), {
+    last: "Lee", email: "ren@example.org", phone: "(303) 555-0101", linkedin: "https://linkedin.com/in/ren-lee",
+    github: "https://github.com/renlee", year: "2028",
+  });
+  assert.deepEqual(fromResume("Software Engineer\nThis is unrelated text.\nexample.com/github.com/fake", {}), {});
+});
+
+test("the extension requires separate review and a known, unchanged, same-origin application", async () => {
+  const { reviewApplication } = await import("../extension/fields.js");
+  const { runInNewContext } = await import("node:vm");
+  const url = "https://employer.example.org/apply";
+  let clicks = 0;
+  const events = {};
+  const form = {
+    action: url, method: "post", elements: [], querySelectorAll: () => [],
+    querySelector: selector => selector.includes("type=email") ? {} : null,
+    addEventListener: (name, listener) => { events[name] = listener; },
+  };
+  const button = { type: "submit", innerText: "Submit application", form, matches: () => false, closest: () => null,
+    checkVisibility: () => true, getClientRects: () => [1], click: () => { clicks++; } };
+  const window = {};
+  const check = runInNewContext("(" + reviewApplication + ")", {
+    window, location: new URL(url), URL,
+    document: { querySelectorAll: () => [button], hasFocus: () => true },
+  });
+  assert.equal(check("scan", url), "manual");
+  window.timleyFilledForm = form;
+  assert.equal(check("scan", url), "ready");
+  assert.equal(check("submit", url), "changed");
+  assert.equal(check("review", url), "ready");
+  events.input();
+  assert.equal(check("submit", url), "changed");
+  form.action = "https://other.example.org/";
+  assert.equal(check("review", url), "manual");
+  form.action = url;
+  assert.equal(check("review", url), "ready");
+  assert.equal(clicks, 0);
+  assert.equal(check("submit", url), "requested");
+  assert.equal(check("submit", url), "manual");
+  assert.equal(clicks, 1);
+});
+
+test("daily account requests reject foreign origins and missing sessions before any backend call", async () => {
+  const { POST } = await import(await moduleUrl("../app/api/matches/route.ts", {
+    "@/lib/http/bounded-json": await moduleUrl("../lib/http/bounded-json.ts"),
+    "@/lib/http/request-guards": await moduleUrl("../lib/http/request-guards.ts"),
+    "@/lib/supabase/public-config": "data:text/javascript,export const SUPABASE_URL='invalid'%2C SUPABASE_PUBLISHABLE_KEY='test'",
+    "@/supabase/functions/matches/preferences": await moduleUrl("../supabase/functions/matches/preferences.ts"),
+  }));
+  const origin = "https://timley.dev";
+  const call = (action, source = origin) => POST(new Request(origin + "/api/matches", {
+    method: "POST", headers: { Origin: source, "Content-Type": "application/json" },
+    body: JSON.stringify({ action, preferences: { field: "all", role: "all", location: "", keyword: "", remote: false } }),
+  }));
+  assert.equal((await call("begin-login", "https://example.org")).status, 403);
+  for (const action of ["save", "delete", "register", "login"]) {
+    const res = await call(action);
+    assert.equal(res.status, 401);
+    assert.match(res.headers.get("cache-control"), /no-store/);
+  }
+  assert.deepEqual(await (await call("read")).json(), { preferences: null });
+});
+
+const { compareResume, bulletTip, prepQuestions } = await import(await moduleUrl("../lib/resume-match.ts"));
+
+test("résumé comparisons recognize whole terms and aliases and show verifiable examples", () => {
+  const line = "Built an AWS dashboard using React.js for 75 students.";
+  const result = compareResume(
+    "Amazon Web Services and ReactJS. Java, SQL, C++, C#, .NET and Git.",
+    "Skills: AWS, JavaScript, NoSQL, GitHub, C++ and dotnet\n• " + line,
+  );
+  assert.deepEqual(result.matched.map(s => s.name), ["C++", ".NET", "React", "AWS"]);
+  assert.deepEqual(result.missing.map(s => s.name), ["Java", "C#", "SQL", "Git"]);
+  assert.equal(result.matched.at(-1).evidence, line);
+  assert.equal(result.matched.at(-1).posting, "Amazon Web Services and ReactJS.");
+  assert.equal(result.highlights.length, 1);
+  assert.equal(result.highlights[0].text, line);
+  assert.match(bulletTip(line), /action and a measure/);
+  assert.match(bulletTip("Built a dashboard"), /who benefited/);
+  assert.match(bulletTip("Dashboard"), /action verb/);
+});
+
+test("custom skills are literal, bounded and deduplicated, and interview practice has a fallback", () => {
+  const result = compareResume("Event sourcing, k8s, C++", "Managed event sourcing projects",
+    "Event sourcing, EVENT SOURCING, K8s, .*, extra");
+  assert.deepEqual(result.matched.map(s => s.name), ["Event sourcing"]);
+  assert.deepEqual(result.missing.map(s => s.name), ["C++", "Kubernetes"]);
+  assert.match(prepQuestions(result)[0], /Event sourcing/);
+  assert.match(prepQuestions(result)[1], /C\+\+/);
+  const extras = Array.from({ length: 15 }, (_, i) => "custom" + i).join(",");
+  assert.equal(compareResume(extras, "", extras).missing.length, 12);
+  const empty = compareResume("General duties", "Example experience");
+  assert.deepEqual(empty, { matched: [], missing: [], highlights: [] });
+  assert.match(prepQuestions(empty)[0], /Which project/);
+});
+
+test("price research only forwards one validated answer and fails closed if the counter is unavailable", async t => {
+  const { POST } = await import(await moduleUrl("../app/api/prep-feedback/route.ts", {
+    "@/lib/http/bounded-json": await moduleUrl("../lib/http/bounded-json.ts"),
+    "@/lib/http/request-guards": await moduleUrl("../lib/http/request-guards.ts"),
+    "@/lib/supabase/public-config": "data:text/javascript,export const SUPABASE_URL='https://test.invalid'%2C SUPABASE_PUBLISHABLE_KEY='test'",
+  }));
+  const origin = "https://timley.dev";
+  const call = (body, source = origin, type = "application/json") => POST(new Request(origin + "/api/prep-feedback", {
+    method: "POST", headers: { Origin: source, "Content-Type": type, Cookie: "session=not-for-the-survey" },
+    body: JSON.stringify(body),
+  }));
+  const send = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  assert.equal((await call({ answer: "yes" }, "https://test.invalid")).status, 403);
+  assert.equal((await call({ answer: "yes" }, "")).status, 403);
+  assert.equal((await call({ answer: "yes" }, origin, "text/plain")).status, 415);
+  for (const invalid of [{ answer: "yes", text: "private" }, null, {}, { answer: "x".repeat(65) }, { answer: 1 }]) {
+    assert.equal((await call(invalid)).status, 400);
+  }
+  assert.equal(send.mock.callCount(), 0);
+  for (const answer of ["yes", "maybe", "no"]) {
+    const response = await call({ answer });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const [url, init] = send.mock.calls.at(-1).arguments;
+    assert.equal(url, "https://test.invalid/rest/v1/rpc/prep_price_vote");
+    assert.deepEqual(JSON.parse(init.body), { answer });
+    assert.equal(new Headers(init.headers).has("cookie"), false);
+  }
+  send.mock.mockImplementation(async () => new Response(null, { status: 429 }));
+  assert.equal((await call({ answer: "yes" })).status, 503);
+});
+
+test("a contact link, address or hyphenated alias is not résumé evidence", () => {
+  const compare = cv => compareResume("GitHub, Python, SQL, quality assurance and SEO", cv);
+  const result = compare("github.com/python/student · https://example.org/sql · seo@example.org · private-qa");
+  assert.deepEqual(result.matched, []);
+  assert.equal(compare("Built a QA process for classroom hardware").matched[0].name, "Quality assurance");
+});

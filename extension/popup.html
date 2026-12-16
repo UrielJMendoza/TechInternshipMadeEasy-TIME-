@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Timley Autofill</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><strong>Timley</strong> Autofill</header>
+  <p id="site"></p>
+  <section id="matches" hidden>
+    <div class="tools"><h1>Ready to fill</h1><button type="button" id="toggle">Clear all</button></div>
+    <div id="fields"></div>
+  </section>
+  <p role="status" id="status">Checking this page for empty fields…</p>
+  <button id="fill" type="button" hidden>Fill selected fields</button>
+  <button id="focus" type="button" hidden>Go to next answer</button>
+  <button id="review" class="outline" type="button" hidden>Review submission</button>
+  <section id="confirm" hidden>
+    <h1>Submit this application?</h1>
+    <p id="destination"></p>
+    <p>This activates the employer’s Submit application button. Check every answer and attachment first. You may not be able to undo it.</p>
+    <button id="submit" type="button">Submit this application</button>
+    <button id="cancel" class="outline" type="button">Cancel</button>
+  </section>
+  <footer>
+    <a id="track" target="_blank" rel="noopener noreferrer" hidden>Track this job</a>
+    <a href="https://timley.dev/autofill" target="_blank" rel="noopener noreferrer">My profile</a>
+  </footer>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

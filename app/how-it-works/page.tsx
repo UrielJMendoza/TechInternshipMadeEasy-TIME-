@@ -98,7 +98,15 @@ export default function HowItWorksPage() {
               If the live data service is unavailable, Timley keeps search usable
               with the last verified bundled snapshot and continues checking in
               the background. Saves, application statuses, and notes stay in this
-              browser. Timley does not collect résumés or application data.
+              browser. Your <a href="/autofill">autofill profile</a> also stays here.
+              The optional extension fills fields you select on the employer’s page.
+              The employer can read those values immediately. You choose when to submit.
+              On compatible forms the extension can click Submit after you confirm the individual application.
+            </p>
+            <p>
+              <a href="/today">Daily picks</a> can use a passkey to sync only your field, role,
+              keyword, location and remote preference. Your password manager stores your passkey.
+              Sign out or delete the synced account from Daily picks. Local saves stay on the device.
             </p>
           </section>
         </div>

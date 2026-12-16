@@ -6,17 +6,14 @@ import test from "node:test";
 // The repository intentionally has no TS test-loader dependency. Node's built-in
 // type stripper lets this test exercise the exact TypeScript production module
 // instead of maintaining a JavaScript copy that could drift.
-const domainSource = await readFile(new URL("../lib/jobs/index.ts", import.meta.url), "utf8");
-const domainModule = await import(
-  `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(domainSource)).toString("base64")}`
-);
-const companyDomainSource = await readFile(
-  new URL("../app/data/company-domains.ts", import.meta.url),
-  "utf8",
-);
-const companyDomainModule = await import(
-  `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(companyDomainSource)).toString("base64")}`
-);
+async function loadTypeScriptModule(path) {
+  const source = await readFile(new URL(path, import.meta.url), "utf8");
+  return import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString("base64")}`);
+}
+
+const domainModule = await loadTypeScriptModule("../lib/jobs/index.ts");
+const companyDomainModule = await loadTypeScriptModule("../app/data/company-domains.ts");
+const { calendarEvent, isDay, localDay } = await loadTypeScriptModule("../lib/follow-up.ts");
 
 const {
   DEMO_CANONICAL_JOB_COUNT,
@@ -34,6 +31,7 @@ const {
   findCompanyPage,
   findStatePage,
   getFeedStats,
+  getJobTerms,
   getFreshness,
   getCategoryPages,
   getCompanyPages,
@@ -346,6 +344,8 @@ test("filters parse defensively and serialize to one canonical copied URL", () =
     sponsorship: true,
     unrestricted: true,
     fresh: true,
+    pay: "", sort: "",
+    term: "",
     source: "lever",
   });
   assert.equal(
@@ -359,9 +359,31 @@ test("filters parse defensively and serialize to one canonical copied URL", () =
 
   assert.deepEqual(
     parseFilters({ level: "not-a-level", major: "invalid", niche: "finance", source: "unknown", remote: "false" }),
-    { q: "", company: "", level: "all", major: "all", niche: "all", location: "", remote: false, sponsorship: false, unrestricted: false, fresh: false, source: "" },
+    { q: "", company: "", level: "all", major: "all", niche: "all", location: "", remote: false, sponsorship: false, unrestricted: false, fresh: false, term: "", source: "", pay: "", sort: "" },
   );
   assert.equal(parseFilters({ major: "business", niche: "security" }).niche, "all");
+});
+
+test("academic terms come from titles and combine with search, pagination and alerts", () => {
+  const jobs = deduplicateJobs([
+    "Summer 2027 Data Intern", "Data Intern, 2027 Summer", "Data Intern (Summer ’27)",
+    "Autumn 2027 Data Intern", "Summer Data Intern, graduating in 2027", "Summer 2026 Data Intern",
+    "2027 Data Summer Internship", "2027 Graduates Data Summer Internship",
+  ].map((title, i) => rawRecord({
+    title, sourceRecordId: "greenhouse:term-" + i, requisitionId: "TERM-" + i,
+    applicationUrl: "https://example.com/jobs/term-" + i,
+  })), { now: NOW });
+  const snapshot = { asOf: NOW, rawRecords: [], jobs };
+  assert.deepEqual(getJobTerms(snapshot), ["summer-2026", "summer-2027", "fall-2027"]);
+  assert.equal(parseFilters({ term: "summer-no" }).term, "");
+  const search = parseFilters({ q: "data", term: "Summer-2027", location: "Denver" });
+  assert.equal(buildJobsUrl(search), "/jobs?q=data&term=summer-2027&location=Denver");
+  assert.equal(getNewestFoundJobs(search, { snapshot, now: NOW }).items.length, 4);
+  const page = queryJobs(search, { snapshot, now: NOW, limit: 2 });
+  assert.equal(page.total, 4);
+  assert.ok(page.nextCursor);
+  assert.throws(() => queryJobs({ ...search, term: "fall-2027" },
+    { snapshot, now: NOW, cursor: page.nextCursor }), InvalidCursorError);
 });
 
 test("the 24-hour filter and New badge use Timley's first-seen time at the page's clock", () => {
@@ -894,4 +916,214 @@ test("stats, details, and homepage newest jobs share the same snapshot semantics
       (source) => source.lastSuccessfulUpdateAt === fallbackCapturedAt,
     ),
   );
+});
+
+test("follow-up dates are local days and reject impossible or corrupt values", () => {
+  assert.equal(localDay(new Date(2028, 1, 29, 23, 59)), "2028-02-29");
+  assert.ok(isDay("2028-02-29"));
+  for (const day of ["2027-02-29", "2027-03-00", "2027-13-10", "2027-04-21Z", null, {}]) {
+    assert.equal(isDay(day), false);
+    assert.throws(() => calendarEvent("a", "b", day), RangeError);
+  }
+});
+
+test("calendar exports preserve the chosen day, escape text and fold UTF-8 lines", () => {
+  const ics = calendarEvent("job_12", "R&D, LLC; 東京".repeat(7) + "\r\nURL:example", "2027-06-13", new Date("2026-12-11T12:30:06.123Z"));
+  assert.ok(ics.endsWith("END:VCALENDAR\r\n"));
+  assert.ok(ics.split("\r\n").every(line => Buffer.byteLength(line) <= 75));
+  const unfolded = ics.replaceAll("\r\n ", "");
+  assert.ok(unfolded.includes("DTSTAMP:20261211T123006Z\r\nDTSTART;VALUE=DATE:20270613"));
+  assert.ok(unfolded.includes("R&D\\, LLC\\; 東京"));
+  assert.equal(unfolded.match(/\r\nURL:/g).length, 1);
+  assert.ok(unfolded.includes("URL:https://timley.dev/jobs/job_12"));
+});
+
+const tracker = await loadTypeScriptModule("../lib/tracker.ts");
+const personalJob = {
+  personal: true, id: "local_12345678-1234-1234-1234-1234567890ab",
+  title: "Design Intern", company: "Campus, Inc.", location: "Denver", applyUrl: "",
+};
+
+test("personal jobs can omit a link and never enter public listing refreshes or calendar URLs", () => {
+  assert.equal(tracker.isPersonalRecord(personalJob), true);
+  assert.equal(tracker.isPersonalRecord({ ...personalJob, id: "job_123" }), false);
+  assert.equal(tracker.isPersonalRecord({ ...personalJob, company: " " }), false);
+  assert.equal(tracker.isPersonalRecord({ ...personalJob, legacyIds: ["job_foo"] }), false);
+  for (const applyUrl of ["http://jobs.example.org/", "/jobs", "https://a:b@jobs.example.org/", "javascript:void(0)"]) {
+    assert.equal(tracker.personalLink(applyUrl), null);
+    assert.equal(tracker.isPersonalRecord({ ...personalJob, applyUrl }), false);
+  }
+  assert.equal(tracker.personalLink("https://jobs.example.org"), "https://jobs.example.org/");
+  assert.deepEqual(tracker.publicJobIds([personalJob, { id: "job_1" }]), ["job_1"]);
+  const event = calendarEvent(personalJob.id, personalJob.title, "2027-01-01").replaceAll("\r\n ", "");
+  assert.ok(event.includes("URL:https://timley.dev/saved#listing-" + personalJob.id));
+  assert.ok(!event.includes("/jobs/local_"));
+});
+
+test("confirmation keeps notes, follow-up and original application date across stage changes", () => {
+  const initial = { status: "saved", note: "Ask about housing", followUp: "2027-01-10" };
+  const applied = tracker.changeStatus(initial, "applied", "2027-01-01");
+  assert.deepEqual(applied, { ...initial, status: "applied", appliedOn: "2027-01-01" });
+  const interview = tracker.changeStatus(applied, "interviewing", "2027-02-01");
+  assert.equal(interview.appliedOn, applied.appliedOn);
+  assert.equal(tracker.changeStatus(interview, "applied", "2027-02-02").appliedOn, applied.appliedOn);
+  assert.equal(tracker.changeStatus(interview, "saved", "2027-02-02").appliedOn, undefined);
+  assert.equal(tracker.changeStatus(initial, "interviewing", "2027-02-02").appliedOn, undefined);
+  assert.equal(tracker.matchesTracker(personalJob, interview, "  campus design DENVER  housing "), true);
+  assert.equal(tracker.matchesTracker(personalJob, interview, "campus finance"), false);
+  assert.ok(tracker.sameListing({ id: "fresh", legacyIds: ["older"] }, { id: "older" }));
+});
+
+test("CSV download quotes spreadsheet values and excludes private notes by default", () => {
+  const workflow = { status: "offer", note: 'private "interview"\nnotes', appliedOn: "2027-01-01" };
+  const entries = [{ job: personalJob, workflow }];
+  const csv = tracker.trackerCsv(entries);
+  assert.ok(csv.includes('"Campus, Inc.","Design Intern","Denver","Offer","2027-01-01"'));
+  assert.ok(!csv.includes("private"));
+  assert.ok(tracker.trackerCsv(entries, true).includes('"private ""interview""\nnotes"'));
+  for (const title of ["=test", " @name", "+date", "\t-1", "＋10"]) {
+    assert.ok(tracker.trackerCsv([{ job: { ...personalJob, title }, workflow }]).includes('"' + "'" + title + '"'));
+  }
+});
+
+test("related openings match the field and level, exclude stale roles, and diversify companies", () => {
+  const base = deduplicateJobs([rawRecord()], { now: NOW })[0];
+  const job = (id, options = {}) => ({
+    ...base, id, normalizedEmployer: id, companyName: id, applicationUrl: "https://jobs.example.org/" + id,
+    title: "Product Intern Summer 2027", ...options,
+  });
+  const jobs = [
+    job("current"), job("other-field", { category: "Technical" }),
+    job("other-level", { roleLevel: "New grad" }), job("other-term", { title: "Product Intern Fall 2027" }),
+    job("hidden", { eligibilityStatus: "quarantined" }), job("inactive", { active: false }),
+    job("future", { firstSeenAt: "2027-01-01T00:00:00.000Z" }),
+    job("old", { employerPostedAt: "2026-01-01T00:00:00.000Z" }),
+    job("a"), job("a2", { normalizedEmployer: "a" }), job("b"), job("c"), job("d"),
+  ];
+  const snapshot = { asOf: NOW, jobs };
+  assert.deepEqual(domainModule.relatedJobs("current", snapshot, NOW).map(item => item.id), ["a", "b", "c"]);
+  assert.deepEqual(domainModule.relatedJobs("missing", snapshot, NOW), []);
+});
+
+test("search suggestions use only visible roles, collapse duplicates and never include contact fields", () => {
+  const job = { ...createDemoSnapshot(AS_OF).jobs[0], title: "Business Analyst Intern - Summer 2027",
+    titleQuality: "complete", companyName: "Maple", location: "Denver, CO", eligibilityStatus: "accepted",
+    summary: "secret-test", firstSeenAt: AS_OF };
+  const excluded = { ...job, companyName: "Omitted", title: "Private", location: "Seattle, WA" };
+  const snapshot = { asOf: AS_OF, jobs: [job, { ...job, companyName: "maple" },
+    { ...job, title: "Truncated...", location: "Remote" }, { ...excluded, active: false },
+    { ...excluded, eligibilityStatus: "quarantined" }, { ...excluded, firstSeenAt: "2026-08-22T23:00:00Z" }] };
+  assert.deepEqual(domainModule.getSearchSuggestions(snapshot),
+    { titles: ["Business Analyst Intern"], companies: ["Maple"], places: ["Denver, CO"] });
+});
+
+test("suggestion ranking supports word prefixes, mixed case, technical terms and a strict limit", async () => {
+  const { searchOptions } = await loadTypeScriptModule("../lib/search-options.ts");
+  const data = { titles: ["Software Engineer", "Sales Intern", "Engineering Intern", "C++ Engineer", "C# Engineer", "Chemistry"],
+    companies: ["Software", "Coffee Company"], places: ["Denver, CO", "Montréal", "San Jose, CA"] };
+  assert.equal(searchOptions(data, "q", "SOFTWARE")[0].kind, "Company");
+  assert.equal(searchOptions(data, "q", "engi soft")[0].name, "Software Engineer");
+  assert.deepEqual(searchOptions(data, "q", "C++").map(s => s.name), ["C++ Engineer"]);
+  assert.equal(searchOptions(data, "location", "montreal")[0].name, "Montréal");
+  assert.equal(searchOptions(data, "location", "jose")[0].name, "San Jose, CA");
+  assert.equal(searchOptions(data, "q", "").length, 5);
+  assert.deepEqual(searchOptions(data, "q", "NoSuchThing"), []);
+});
+
+test("empty searches suggest only productive changes and preserve visa filters and the feed count", () => {
+  const snapshot = createDemoSnapshot(AS_OF);
+  const query = { snapshot, now: AS_OF };
+  for (const filters of [
+    { q: "software", location: "Nonexistentplacezz", level: "internship" },
+    { q: "analyst", term: "spring-2099", unrestricted: true },
+    { major: "computer-science", niche: "data-ml", q: "NotARealJob", sponsorship: true },
+    { q: "software", location: "Nowherezz", company: "Missingcompanyzz" },
+  ]) {
+    assert.equal(queryJobs(filters, query).total, 0);
+    const choices = domainModule.broaderSearches(parseFilters(filters), snapshot, AS_OF);
+    if (filters.company) assert.equal(choices.length, 0);
+    else assert.ok(choices.length > 0 && choices.length <= 3);
+    for (const { href, total } of choices) {
+      const next = parseFilters(new URL(href, "https://timley.dev").searchParams);
+      assert.equal(next.sponsorship, Boolean(filters.sponsorship));
+      assert.equal(next.unrestricted, Boolean(filters.unrestricted));
+      assert.ok(total > 0);
+      assert.equal(queryJobs(next, query).total, total);
+    }
+  }
+});
+
+test("comparison preserves the chosen side across filters and ID changes, without repeating a job", () => {
+  const a = { job: personalJob };
+  const b = { job: { id: "job_2", legacyIds: ["job_previous"] } };
+  const c = { job: { id: "job_3" } };
+  const visible = [a, b, c];
+  assert.deepEqual(tracker.comparisonPair(visible, []), [a, b]);
+  assert.deepEqual(tracker.comparisonPair(visible, ["job_previous", "job_3"]), [b, c]);
+  assert.deepEqual(tracker.comparisonPair([b, c], ["gone", "job_2"]), [c, b]);
+  assert.deepEqual(tracker.comparisonPair(visible, ["job_previous", "job_2"]), [b, a]);
+  assert.equal(tracker.comparisonPair([a], []), null);
+});
+
+test("comparison distinguishes reported restrictions from confirmed sponsorship and preserves calendar dates", () => {
+  const workflow = { status: "applied", note: "Private", followUp: "2027-03-09", appliedOn: "2027-02-28" };
+  const job = { id: "job_1", compensation: "$20 per hour", deadline: "2027-03-14", listedRestriction: "No sponsorship" };
+  const facts = tracker.comparisonFacts({ job, workflow }, ["job_1"]);
+  assert.equal(facts.Availability, "No longer in feed");
+  assert.equal(facts.Pay, "$20 per hour");
+  assert.equal(facts["Visa support"], "No sponsorship (reported by source)");
+  assert.equal(tracker.visaLabel({ ...job, sponsorship: "Confirmed" }), "Confirmed");
+  assert.equal(facts["Apply by"], "Mar 14, 2027");
+  assert.equal(facts["Follow-up"], "Mar 9, 2027");
+  assert.equal(facts["Applied on"], "Feb 28, 2027");
+  assert.ok(!JSON.stringify(facts).includes("Private"));
+  const personal = tracker.comparisonFacts({ job: personalJob, workflow }, []);
+  assert.equal(personal.Location, personalJob.location);
+  assert.equal(personal.Pay, undefined);
+  assert.equal(personal["Visa support"], undefined);
+  assert.equal(tracker.trackerDate("unknown"), "");
+});
+
+test("pay comparisons require unambiguous dollar amounts, periods and ordered endpoints", () => {
+  const { parsePay } = domainModule;
+  for (const [raw, unit, min, max] of [
+    ["$40.50–$50.00 per hour", "hour", 40.5, 50],
+    ["$60/hr", "hour", 60, 60],
+    ["$82.5k to $110k/yr", "year", 82500, 110000],
+    ["$80,000-$110,000 USD per year", "year", 80000, 110000],
+    ["$118,000-$176,000 annually", "year", 118000, 176000],
+    ["USD $20 hourly", "hour", 20, 20],
+  ]) assert.deepEqual(parsePay(raw), { unit, min, max }, raw);
+  for (const raw of ["", "Competitive", "$451", "$500/mo", "$20-$15/hr", "$90-110k/yr",
+    "CA$20/hr", "$15/hour + benefits", "$80,000/hr", "$5/yr", "$0/hr", "$4,2/hour", undefined]) {
+    assert.equal(parsePay(raw), undefined, raw);
+  }
+  assert.equal(serializeFilters({ pay: "hour-0", sort: "pay" }), "");
+  assert.equal(serializeFilters({ pay: "listed", sort: "pay" }), "pay=listed");
+  assert.equal(serializeFilters({ pay: "year-75000", sort: "pay" }), "pay=year-75000&sort=pay");
+});
+
+test("the guide uses each visible starting rate once and filters by that same lower endpoint", () => {
+  const demo = createDemoSnapshot(AS_OF);
+  const jobs = ["$22 to $80/hr", "$28/hr", "$40/hr", "$30/hr", "$88k/yr", "$18/day", undefined, "$70/hr"]
+    .map((compensation, i) => ({ ...demo.jobs[i], roleLevel: i === 4 ? "New grad" : "Internship",
+      firstSeenAt: AS_OF, compensation, active: i !== 7 }));
+  const snapshot = { ...demo, jobs };
+  const summary = domainModule.getPaySummary(snapshot);
+  assert.deepEqual([summary.total, summary.listed, summary.hour.count, summary.year.count], [7, 6, 4, 1]);
+  assert.equal(summary.hour.median, 29);
+  assert.equal(summary.year.median, 88000);
+  assert.equal(domainModule.getPaySummary(snapshot, "internship").year.median, null);
+  for (const { floor, count } of summary.hour.steps) {
+    assert.equal(queryJobs({ pay: "hour-" + floor }, { snapshot }).total, count);
+  }
+  assert.equal(queryJobs({ pay: "listed" }, { snapshot }).total, summary.listed);
+  const filter = { pay: "hour-25", sort: "pay" };
+  const a = queryJobs(filter, { snapshot, limit: 2 });
+  const b = queryJobs(filter, { snapshot, cursor: a.nextCursor, limit: 2 });
+  assert.deepEqual([...a.items, ...b.items].map(job => job.payScale.min), [40, 30, 28]);
+  assert.equal(b.nextCursor, null);
+  assert.throws(() => queryJobs({ pay: "hour" }, { snapshot, cursor: a.nextCursor }), InvalidCursorError);
+  const changed = { ...snapshot, jobs: jobs.map((job, i) => i === 1 ? { ...job, compensation: "$75/hr" } : job) };
+  assert.throws(() => queryJobs(filter, { snapshot: changed, cursor: a.nextCursor }), InvalidCursorError);
 });

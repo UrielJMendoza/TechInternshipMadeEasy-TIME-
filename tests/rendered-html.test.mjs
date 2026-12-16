@@ -3,14 +3,14 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 
-async function render(pathname = "/", headers = {}) {
+async function render(pathname = "/", headers = {}, method = "GET") {
   const workerUrl = new URL(process.env.TIMLEY_TEST_ARTIFACT === "vercel" ? "../.vercel/output/functions/__server.func/index.mjs" : "../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-${Math.random()}`);
   const { default: worker } = await import(workerUrl.href);
 
   return worker.fetch(
     new Request(new URL(pathname, "http://localhost"), {
-      headers: { accept: "text/html", host: "localhost", ...headers },
+      method, headers: { accept: "text/html", host: "localhost", ...headers },
     }),
     {
       ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) },
@@ -64,17 +64,24 @@ test("homepage renders the focused account-free product and bespoke sharing meta
   assert.match(html, /Internships and new-grad jobs, newest first/);
   assert.match(html, /Search jobs/);
   assert.match(html, /<form(?=[^>]*class="home-search")(?=[^>]*action="\/jobs")(?=[^>]*method="get")(?=[^>]*role="search")[^>]*>/);
-  assert.match(html, /<input(?=[^>]*name="q")(?=[^>]*type="search")(?=[^>]*placeholder="Search title, company, location, or keyword")[^>]*>/);
+  assert.match(html, /<input(?=[^>]*name="q")(?=[^>]*type="search")(?=[^>]*placeholder="Job title or company")[^>]*>/);
+  assert.match(html, /<input(?=[^>]*name="location")(?=[^>]*placeholder="City or state")[^>]*>/);
   assert.match(html, /Browse all jobs/);
   assert.match(html, /Newest listings/);
+  assert.match(html, /aria-label="Preview jobs by field"/);
+  assert.match(html, /href="\/jobs\?major=computer-science&amp;niche=data-ml"/);
+  assert.match(html, /href="\/jobs\?major=engineering"/);
   const homeCards = (html.match(/class="job-card"/g) ?? []).length;
   assert.ok(homeCards > 0, "Newest listings renders cards");
+  assert.match(html, /Your next role,<br\s*\/?><span>right on time\.<\/span>/);
+  assert.equal((html.match(/class="preview-trigger"/g) ?? []).length, homeCards);
+  assert.equal((html.match(/class="listing-place"/g) ?? []).length, homeCards);
   assert.doesNotMatch(html, /may be closed/, "with current postings available, Newest listings shows none 60+ days old");
   assert.match(html, /4,416/);
   assert.match(html, /https:\/\/timley\.dev\/og\.png/);
   assert.match(html, /<link rel="canonical" href="https:\/\/timley\.dev"\/>/);
   assert.match(html, /<meta property="og:url" content="https:\/\/timley\.dev"\/>/);
-  assert.match(html, /<meta name="theme-color" content="#080808"\/>/);
+  assert.match(html, /<meta name="theme-color" content="#faf9f5"\/>/);
   assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"\/>/);
   assert.match(html, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png" sizes="180x180"\/>/);
   const homeJsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1] ?? "null");
@@ -95,7 +102,7 @@ test("homepage renders the focused account-free product and bespoke sharing meta
   assert.match(css, /\.company-rail-track\s*\{[^}]*animation:\s*company-logo-loop 80s linear infinite/s);
   assert.match(css, /\.company-rail-track\.is-paused\s*\{[^}]*animation-play-state:\s*paused/s);
   assert.doesNotMatch(css, /company-rail-window:hover/);
-  for (const color of ["#67d391", "#add66f", "#e4bd56", "#ed8b5a", "#f27d7d"]) {
+  for (const color of ["#05704a", "#41720b", "#825900", "#9b460a", "#ae3037"]) {
     assert.match(css, new RegExp(`--recency-color:\\s*${color}`));
   }
   assert.match(html, /https:\/\/favicon\.vemetric\.com\//);
@@ -118,6 +125,8 @@ test("jobs HTML contains one 36-job server page and stays below the payload ceil
   const uniqueDetailLinks = new Set(detailLinks);
 
   assert.equal(uniqueDetailLinks.size, 36, "only the first 36 job records should be serialized");
+  assert.equal((html.match(/class="preview-trigger"[^>]*aria-haspopup="dialog"[^>]*aria-label="Quick view of /g) ?? []).length, 36);
+  assert.doesNotMatch(html, /class="job-preview"/, "only construct preview details after a listing is chosen");
   assert.match(html, /Results load 36 at a time/);
   const companyGroupCount = (html.match(/class="company-job-group"/g) ?? []).length;
   assert.ok(companyGroupCount > 0 && companyGroupCount <= 36);
@@ -127,12 +136,14 @@ test("jobs HTML contains one 36-job server page and stays below the payload ceil
     "each visible company section should have its own collapse control",
   );
   assert.match(html, /<button class="mobile-filter-toggle"[^>]*aria-expanded="false"[^>]*><span>Filters \((?:<!-- -->)?0(?:<!-- -->)?\)<\/span>/);
-  assert.match(css, /\.advanced-filters\.is-open\s*\{[^}]*display:\s*grid/s);
-  assert.match(css, /\.more-menu\s*\{\s*position:\s*static/s);
+  const searchCss = await readFile(new URL("../app/jobs/search.css", import.meta.url), "utf8");
+  assert.match(searchCss, /\.advanced-filters\.is-open\s*\{[^}]*display:\s*grid/s);
+  assert.match(html, /id="job-filters"/);
+  assert.ok(html.indexOf('name="location"') < html.indexOf('id="job-filters"'));
   assert.doesNotMatch(
-    css,
-    /\.mobile-filter-toggle\s*\{[^}]*position:\s*(?:fixed|sticky)/s,
-    "the mobile filter disclosure must stay in normal document flow",
+    css + searchCss,
+    /\.(?:mobile-filter-toggle|advanced-filters)[^{]*\{[^}]*position:\s*(?:fixed|sticky|absolute)/s,
+    "filter controls must stay in normal document flow",
   );
   assert.doesNotMatch(html, /Employer posting dates stay separate from discovery dates|Old backfills never appear as new jobs|Newest first · No category boosts/);
   assert.match(html, /4,416(?:<!-- -->)? matching opportunities/);
@@ -165,6 +176,17 @@ test("jobs HTML contains one 36-job server page and stays below the payload ceil
   assert.ok(brotliBytes < 150 * 1024, `Brotli payload is ${brotliBytes} bytes`);
 
   t.diagnostic(`jobs payload: ${rawBytes} B raw · ${gzipBytes} B gzip · ${brotliBytes} B Brotli`);
+});
+
+test("term searches survive navigation, sharing, removals and RSS links", async () => {
+  const html = await htmlFor("/jobs?q=design&term=summer-2027");
+  assert.match(html, /name="term"/);
+  assert.match(html, /Summer 2027/);
+  assert.match(html, /href="\/jobs\?q=design&amp;term=summer-2027&amp;level=internship"/);
+  assert.match(html, /href="\/jobs\?q=design" aria-label="Remove summer 2027 filter"/);
+  assert.match(html, /Save search/);
+  assert.match(html, /Share search/);
+  assert.match(html, /href="\/alerts\?search=1&amp;q=design&amp;term=summer-2027"/);
 });
 
 test("the New in 24 h toggle server-renders, keeps other filters, and badges new listings", async () => {
@@ -222,6 +244,8 @@ test("job details keep the filtered return path and reject external return targe
     /class="back-link" href="\/jobs\?q=software&amp;remote=true#listing-job_[a-f0-9]+"/,
   );
   assert.match(detail, /Back to job results/);
+  assert.match(detail, /Match your résumé to this role/);
+  assert.ok(detail.includes('/resume-match?job=' + detailHref.split('/jobs/')[1].split('?')[0]));
 
   const jobId = detailHref.match(/\/jobs\/(job_[a-f0-9]+)/)?.[1];
   assert.ok(jobId);
@@ -248,7 +272,8 @@ test("the old sources route leaves the UI and saved jobs remain local", async ()
   assert.ok([307, 308].includes(sources.status));
   assert.match(sources.headers.get("location") ?? "", /\/how-it-works#sources$/);
 
-  assert.match(saved, /<h1>Saved jobs<\/h1>/);
+  assert.match(saved, /<h1>Application tracker<\/h1>/);
+  assert.match(saved, /Add job/);
   assert.match(saved, /stored only in this browser/i);
   assert.match(saved, /Your saved list and notes are stored only in this browser/);
   assert.match(saved, /<meta name="robots" content="noindex, follow"\/>/);
@@ -276,6 +301,7 @@ test("crawl metadata stays canonical and missing routes return a real 404", asyn
   assert.equal(sitemapResponse.status, 200);
   assert.match(sitemapResponse.headers.get("content-type") ?? "", /^application\/xml\b/i);
   const sitemap = await sitemapResponse.text();
+  assert.ok(sitemap.includes("<loc>https://timley.dev/resume-match</loc>"));
   assert.match(sitemap, /<loc>https:\/\/timley\.dev<\/loc>/);
   assert.match(sitemap, /<loc>https:\/\/timley\.dev\/jobs<\/loc>/);
   assert.doesNotMatch(sitemap, /\/saved<\/loc>/);
@@ -411,6 +437,8 @@ test("job details use record-specific metadata and clear the site-wide image", a
   assert.match(detail, /Apply now/);
   assert.match(detail, /Employer website/);
   assert.match(detail, /Listing details/);
+  assert.match(detail, /Similar openings/);
+  assert.match(detail, /class="autofill-tip"/);
   assert.match(detail, /<span>Date source<\/span><strong>(?:First observed by Timley|Verified employer date|Source-reported date)<\/strong>/);
   assert.match(detail, /<span>Feed last checked<\/span><strong><time dateTime="[^"]+">[^<]+UTC<\/time><\/strong>/);
   assert.match(detail, /Timley does not have compensation data for this listing|The listing source reports the compensation shown here/);
@@ -525,4 +553,174 @@ test("alerts state links distinguish Washington from DC", async () => {
   const dc = await htmlFor("/alerts?location=DC");
   assert.match(dc, /value="https:\/\/timley\.dev\/feed\.xml\?location=DC"/);
   assert.match(dc, /value="DC" selected="">District of Columbia/);
+});
+
+test("discovery and application tools are linked, canonical and crawlable", async () => {
+  const home = await htmlFor("/");
+  const sitemap = await (await render("/sitemap.xml")).text();
+  for (const path of ["/internships", "/autofill", "/alerts"]) {
+    assert.ok(home.includes(`href="${path}"`));
+    assert.ok(sitemap.includes(`<loc>https://timley.dev${path}</loc>`));
+    const html = await htmlFor(path);
+    assert.ok(html.includes(`rel="canonical" href="https://timley.dev${path}"`));
+    assert.doesNotMatch(html, /name="robots" content="noindex/);
+  }
+  const directory = await htmlFor("/internships");
+  assert.match(directory, /href="\/internships\/category\/software-engineering"/);
+  assert.match(directory, /href="\/internships\/in\/[a-z-]+"/);
+  assert.match(directory, /href="\/internships\/[a-z-]+"/);
+  assert.match(directory, /"@type":"BreadcrumbList"/);
+  const autofill = await htmlFor("/autofill");
+  assert.match(autofill, /href="\/timley-autofill.zip"/);
+  assert.doesNotMatch(autofill, /<form|<input/);
+  assert.match(autofill, /never submits an application/);
+});
+
+test("a filtered job search keeps the same filters for alerts and drops unrelated URL parameters", async () => {
+  const query = "level=internship&q=systems&term=summer-2027&remote=true&unrestricted=true";
+  const escaped = query.replaceAll("&", "&amp;");
+  const jobs = await htmlFor("/jobs?" + query);
+  assert.ok(jobs.includes(`href="/alerts?search=1&amp;${escaped}"`));
+  const alerts = await htmlFor("/alerts?search=1&" + query + "&cursor=invalid&other=untrusted");
+  assert.ok(alerts.includes(`value="https://timley.dev/feed.xml?${escaped}"`));
+  assert.ok(alerts.includes(`href="/jobs?${escaped}"`));
+  assert.match(alerts, /Hide sponsorship limits/);
+  assert.match(alerts, /rel="canonical" href="https:\/\/timley.dev\/alerts"/);
+});
+
+test("daily picks are discoverable without exposing personal data in the server page", async () => {
+  const home = await htmlFor("/");
+  const today = await htmlFor("/today");
+  assert.match(home, /href="\/today"/);
+  assert.match(today, /<h1>Your daily picks<\/h1>/);
+  assert.match(today, /rel="canonical" href="https:\/\/timley\.dev\/today"/);
+  assert.doesNotMatch(today, /credential_key|token_hash|timley:daily:v1/);
+});
+
+test("résumé match publishes a single canonical page and initializes private fields in the browser", async () => {
+  const html = await htmlFor("/resume-match?job=invalid");
+  assert.ok(html.includes('<link rel="canonical" href="https://timley.dev/resume-match"'));
+  assert.match(html, /<h1>Résumé match/);
+  assert.doesNotMatch(html, /<textarea|<form class="match-editor"/);
+});
+
+test("the new-since-last-check inbox is linked from For you, renders privately and its API stays bounded", async () => {
+  const [inboxPage, today] = await Promise.all([htmlFor("/inbox"), htmlFor("/today")]);
+  assert.match(inboxPage, /<h1>New since your last check<\/h1>/);
+  assert.match(inboxPage, /<meta name="robots" content="noindex, follow"\/>/);
+  assert.doesNotMatch(inboxPage, /timley:inbox:v1|timley:searches:v1/);
+  assert.match(today, /href="\/inbox"/);
+
+  const api = async (query) => {
+    const response = await render(`/api/jobs/new?${query}`, { accept: "application/json" });
+    return { response, body: await response.json() };
+  };
+  const { response, body } = await api("level=internship&days=7&fresh=true");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control") ?? "", /private/);
+  assert.ok(body.items.length > 0 && body.items.length <= 60);
+  assert.ok(body.total >= body.items.length);
+  assert.ok(Date.parse(body.coveredThrough) >= Date.parse(body.since));
+  assert.ok(Date.parse(body.coveredThrough) - Date.parse(body.since) <= 7 * 86_400_000);
+  assert.ok(body.items.every((item) => item.roleLevel === "Internship" && item.firstSeenAt > body.since));
+  assert.ok(body.items.every((item, i, all) => i === 0 || all[i - 1].firstSeenAt > item.firstSeenAt ||
+    (all[i - 1].firstSeenAt === item.firstSeenAt && all[i - 1].id < item.id)), "discovery order with ID tie-break");
+  if (body.nextCursor) {
+    const next = await api(`level=internship&fresh=true&cursor=${body.nextCursor}`);
+    assert.equal(next.response.status, 200);
+    const firstIds = new Set(body.items.map((item) => item.id));
+    assert.ok(next.body.items.every((item) => !firstIds.has(item.id)));
+    const wrong = await api(`level=new-grad&cursor=${body.nextCursor}`);
+    assert.equal(wrong.response.status, 409);
+  }
+  for (const bad of ["days=8", "days=0", "since=yesterday", "since=2026-12-01T00:00:00%2B01:00"]) {
+    assert.equal((await api(bad)).response.status, 400, bad);
+  }
+
+  const jobId = body.items[0].id;
+  const detail = await htmlFor(`/jobs/${jobId}?returnTo=${encodeURIComponent(`/inbox#listing-${jobId}`)}`);
+  assert.ok(detail.includes(`class="back-link" href="/inbox#listing-${jobId}"`));
+  assert.match(detail, /Back to inbox/);
+});
+
+test("interview practice room publishes a canonical page, links from My jobs and Daily picks, and keeps private drafts in the browser", async () => {
+  const html = await htmlFor("/practice?job=invalid");
+  assert.ok(html.includes('<link rel="canonical" href="https://timley.dev/practice"'));
+  assert.match(html, /<h1>Interview practice room<\/h1>/);
+  assert.doesNotMatch(html, /<textarea|timley:interview-practice:v1/);
+
+  const saved = await htmlFor("/saved");
+  assert.ok(saved.includes('href="/practice"'));
+
+  const today = await htmlFor("/today");
+  assert.ok(today.includes('href="/practice"'));
+
+  const sitemap = await (await render("/sitemap.xml")).text();
+  assert.ok(sitemap.includes("<loc>https://timley.dev/practice</loc>"));
+
+  const response = await render("/practice");
+  const policy = response.headers.get("content-security-policy") ?? "";
+  assert.match(policy, /script-src 'self' 'nonce-[A-Za-z0-9+/=]{16,}'/);
+});
+
+test("primary navigation and student tools are discoverable across the public and private pages", async () => {
+  for (const path of ["/", "/jobs", "/inbox", "/today", "/saved", "/practice", "/resume-match", "/autofill", "/alerts"]) {
+    const html = await htmlFor(path);
+    const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[1] ?? "";
+    for (const url of ["/jobs", "/inbox", "/today", "/saved", "/practice", "/resume-match", "/autofill", "/alerts"]) {
+      assert.ok(header.includes('href="' + url + '"'), path + " links to " + url);
+    }
+    assert.equal((header.match(/aria-current="page"/g) ?? []).length, 1);
+    assert.ok(header.includes('href="' + path + '" aria-current="page"'));
+    assert.doesNotMatch(header, /timley:saved-jobs|timley:inbox/);
+  }
+});
+
+test("suggestions share a small public directory, and no-match pages offer counted search links", async () => {
+  const response = await render("/api/jobs/suggestions");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control"), /public, max-age=600/);
+  const directory = await response.json();
+  assert.deepEqual(Object.keys(directory).sort(), ["companies", "places", "titles"]);
+  assert.ok(directory.titles.length > 0 && directory.titles.length <= 550);
+  assert.ok(directory.companies.length > 0 && directory.companies.length <= 650);
+  assert.ok(directory.places.length > 0 && directory.places.length <= 350);
+  assert.ok(JSON.stringify(directory).length < 100000);
+  const html = await htmlFor("/jobs?q=software&location=NotAnActualCity&level=internship");
+  assert.match(html, /No jobs match those filters yet/);
+  assert.ok(html.includes('href="/jobs?level=internship&amp;q=software"><span>Any location</span>'));
+  assert.equal((html.match(/role="combobox"/g) ?? []).length, 2);
+  for (const doc of [html, await htmlFor("/internships/category/software-engineering")]) {
+    assert.equal((doc.match(/<h1[ >]/g) ?? []).length, 1);
+  }
+  assert.ok(html.includes("Save search"));
+});
+
+test("pay guide, filtered results, previews, RSS alerts and API agree on starting pay", async () => {
+  const level = "internship";
+  const home = await htmlFor("/");
+  assert.ok(home.includes('class="pay-strip content-shell"') && home.includes('href="/pay"'));
+  const guide = await htmlFor("/pay?level=" + level);
+  assert.ok(guide.includes('rel="canonical" href="https://timley.dev/pay"'));
+  assert.ok(guide.includes("Earnings calculator") && guide.includes("Median starting pay"));
+  assert.ok(guide.includes('href="/jobs?level=internship&amp;pay=hour-25&amp;sort=pay"'));
+  const query = "level=internship&pay=hour-25&sort=pay";
+  const jobs = await htmlFor("/jobs?" + query);
+  assert.ok(jobs.includes('name="pay"') && jobs.includes('name="sort"') && jobs.includes("Highest starting pay"));
+  assert.ok(jobs.includes('class="rate-badge"') && jobs.includes('aria-label="Remove $25+/hr filter"'));
+  const page = await (await render("/api/jobs?" + query)).json();
+  const summary = await (await render("/api/jobs/highlights?level=" + level)).json();
+  assert.ok(page.total > 0 && page.total === summary.hour.steps.find(step => step.floor === 25).count);
+  assert.ok(Number.isFinite(Date.parse(page.through)) && typeof page.cached === "boolean");
+  assert.ok(page.items.every((item, i) => item.payScale.unit === "hour" && item.payScale.min >= 25 &&
+    (!i || item.payScale.min <= page.items[i - 1].payScale.min)));
+  assert.ok((await htmlFor("/jobs/" + page.items[0].id)).replaceAll("<!-- -->", "").includes("Estimate my earnings"));
+  const alerts = await htmlFor("/alerts?search=1&" + query);
+  assert.ok(alerts.includes("$25+/hr") && alerts.includes("pay=hour-25&amp;sort=pay"));
+  const rss = await (await render("/feed.xml?" + query)).text();
+  assert.ok(rss.includes("/hr") && !rss.includes("k/yr"));
+  const highlights = await (await render("/api/jobs/highlights?view=home")).json();
+  assert.ok(highlights.latest.length > 0 && highlights.latest.length <= 6);
+  assert.equal(highlights.total, 4416);
+  assert.equal((await render("/api/internal/refresh-feed", {}, "POST")).status, 403);
 });

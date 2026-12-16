@@ -7,10 +7,14 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: public-feed-health
   cancel-in-progress: true
+
+env:
+  STALE_ISSUE_TITLE: Timley feed is stale
 
 jobs:
   health:
@@ -21,4 +25,33 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22.16.0
-      - run: node scripts/check-public-health.mjs
+      - id: check
+        continue-on-error: true
+        run: node scripts/check-public-health.mjs
+      # Open one issue when the feed has been stale for a while, so GitHub
+      # emails the owner. Later failures only refresh its text, which sends
+      # no new notification.
+      - name: Open or update the stale-feed issue
+        if: steps.check.outcome == 'failure' && steps.check.outputs.stale_reason != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REASON: ${{ steps.check.outputs.stale_reason }}
+        run: |
+          body="$(printf '%s\n\nThe hourly health check opened this issue and will close it once the feed is healthy again.\n\nLast checked: %s' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$STALE_ISSUE_TITLE\" in:title" --json number,title --jq "map(select(.title == env.STALE_ISSUE_TITLE)) | .[0].number // empty")"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$STALE_ISSUE_TITLE" --body "$body"
+          fi
+      - name: Close the stale-feed issue
+        if: steps.check.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for number in $(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$STALE_ISSUE_TITLE\" in:title" --json number,title --jq "map(select(.title == env.STALE_ISSUE_TITLE)) | .[].number"); do
+            gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "The feed is healthy again."
+          done
+      - name: Report the failed check
+        if: steps.check.outcome == 'failure'
+        run: exit 1

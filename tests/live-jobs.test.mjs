@@ -23,7 +23,7 @@ const fallbackFixture = {
   primary_source: "ashby:notion",
 };
 const fallbackDataUrl = `data:text/javascript;base64,${Buffer.from(
-  `export const BUNDLED_FALLBACK_CAPTURED_AT = "2026-08-31T22:15:17.000Z"; export const BUNDLED_FALLBACK_ROWS = ${JSON.stringify([fallbackFixture])};`,
+  `export async function getScheduledFeed() { return null; } export const BUNDLED_FALLBACK_CAPTURED_AT = "2026-08-31T22:15:17.000Z"; export const BUNDLED_FALLBACK_ROWS = ${JSON.stringify([fallbackFixture])};`,
 ).toString("base64")}`;
 const publicConfigSource = await readFile(new URL("../lib/supabase/public-config.ts", import.meta.url), "utf8");
 const publicConfigUrl = `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(publicConfigSource)).toString("base64")}`;
@@ -34,7 +34,7 @@ async function loadFreshLiveModule(fallbackRows = [fallbackFixture]) {
   freshLiveModuleSequence += 1;
   const marker = `fresh-${freshLiveModuleSequence}`;
   const freshFallbackUrl = `data:text/javascript;base64,${Buffer.from(
-    `export const BUNDLED_FALLBACK_CAPTURED_AT = "2026-08-31T22:15:17.000Z"; export const BUNDLED_FALLBACK_ROWS = ${JSON.stringify(fallbackRows)}; export const TEST_MARKER = ${JSON.stringify(marker)};`,
+    `export async function getScheduledFeed() { return null; } export const BUNDLED_FALLBACK_CAPTURED_AT = "2026-08-31T22:15:17.000Z"; export const BUNDLED_FALLBACK_ROWS = ${JSON.stringify(fallbackRows)}; export const TEST_MARKER = ${JSON.stringify(marker)};`,
   ).toString("base64")}`;
   const source = stripTypeScriptTypes(liveSource)
     .replace(/from "\.\/index";/, `from "${domainUrl}";`)
@@ -274,7 +274,6 @@ test("a warm instance transfers only rows changed since its last sync", async ()
     assert.equal(second.asOf, "2026-09-05T17:15:00.000Z");
     assert.equal(transfers.length, 1, `one small page, not a full re-read: ${transfers.map((t) => `${t.url.search} (${t.rows})`).join(" | ")}`);
     assert.deepEqual(transfers[0].url.searchParams.getAll("updated_at"), [
-      "gt.2026-08-31T22:15:17.000Z",
       "gt.2026-09-05T16:59:00.000Z",
     ]);
     assert.equal(transfers[0].rows, 2);

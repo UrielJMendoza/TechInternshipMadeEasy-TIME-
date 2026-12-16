@@ -220,6 +220,8 @@ export type JobFilters = {
   unrestricted: boolean;
   /** Only listings Timley first found in the last 24 hours. */
   fresh: boolean;
+  pay: string;
+  sort: "" | "pay";
   term: string;
   source: string;
 };
@@ -235,6 +237,8 @@ export const DEFAULT_FILTERS: Readonly<JobFilters> = Object.freeze({
   sponsorship: false,
   unrestricted: false,
   fresh: false,
+  pay: "",
+  sort: "",
   term: "",
   source: "",
 });
@@ -337,6 +341,7 @@ export type CanonicalJob = {
 
 /** Structurally matches the UI's JobCardData type. */
 export type JobListItem = {
+  payScale?: PayScale;
   id: string;
   eligibilityNeedsReview?: boolean;
   evidenceUrl?: string;
@@ -948,6 +953,8 @@ export function parseFilters(input: FilterInput = undefined): JobFilters {
   const niche = majorDefinition.niches.some((option) => option.id === requestedNiche)
     ? requestedNiche
     : "all";
+  const requestedPay = inputValue(input, "pay");
+  const pay = /^(?:listed|hour(?:-[1-9]\d{0,2})?|year(?:-[1-9]\d{3,6})?)$/.test(requestedPay) ? requestedPay : "";
   const sourceValue = inputValue(input, "source");
   const term = cleanText(inputValue(input, "term"), 30).toLowerCase();
 
@@ -963,6 +970,8 @@ export function parseFilters(input: FilterInput = undefined): JobFilters {
     unrestricted: inputBoolean(inputValue(input, "unrestricted")),
     term: /^(spring|summer|fall|winter)-20\d\d$/.test(term) ? term : "",
     fresh: inputBoolean(inputValue(input, "fresh")),
+    pay,
+    sort: pay && pay !== "listed" && inputValue(input, "sort") === "pay" ? "pay" : "",
     source: isSourceId(sourceValue) ? sourceValue : "",
   };
 }
@@ -983,6 +992,8 @@ export function serializeFilters(filtersInput: FilterInput = undefined): string 
   if (filters.unrestricted) params.set("unrestricted", "true");
   if (filters.fresh) params.set("fresh", "true");
   if (filters.source) params.set("source", filters.source);
+  if (filters.pay) params.set("pay", filters.pay);
+  if (filters.sort) params.set("sort", filters.sort);
   return params.toString();
 }
 
@@ -1278,7 +1289,7 @@ function demoRawRecord(index: number, asOf: string): RawJobRecord {
   const compensation = index % 4 === 0
     ? roleLevel === "Internship"
       ? `$${26 + index % 8} to $${34 + index % 10}/hr`
-      : `$${76 + index % 24}k to $${98 + index % 28}k`
+      : `$${76 + index % 24}k to $${98 + index % 28}k/yr`
     : undefined;
 
   return {
@@ -1373,6 +1384,7 @@ function getSnapshotRevision(snapshot: DemoSnapshot): string {
     job.category,
     job.team ?? "",
     job.sponsorship ?? "",
+    job.compensation ?? "",
     job.employerPostedAt ?? "",
     job.dateProvenance ?? "",
     job.firstSeenAt,
@@ -1717,7 +1729,78 @@ export function getJobTerms(snapshot: DemoSnapshot): string[] {
   return [...terms].sort((a, b) => rank(a) - rank(b));
 }
 
+export type PayScale = { unit: "hour" | "year"; min: number; max: number };
+
+// Only compare explicit hourly and annual figures. A missing cadence, other
+// currency, ambiguous thousands suffix or reversed range stays out of statistics.
+export function parsePay(raw?: string): PayScale | undefined {
+  if (typeof raw !== "string" || raw.length > 128) return;
+  const match = /^(?:USD\s*)?\$\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(k)?(?:\s*(?:[-–—]|to)\s*\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(k)?)?\s*(?:USD\s*)?(?:(?:\/|per\s+|an?\s+)\s*(hour|hr|yr|year)|((?:hour|annual|year)ly))$/i.exec(raw.trim());
+  if (!match || (match[4] && Boolean(match[3]) !== Boolean(match[6]))) return;
+  const amount = (whole: string, decimal = "", k?: string) =>
+    Number(whole.replaceAll(",", "") + decimal) * (k ? 1000 : 1);
+  const min = amount(match[1], match[2], match[3]);
+  const max = match[4] ? amount(match[4], match[5], match[6]) : min;
+  const unit = /^h/i.test(match[7] ?? match[8]) ? "hour" : "year";
+  if (min <= 0 || min > max || (unit === "hour" ? max > 1000 : min < 1000 || max > 10_000_000)) return;
+  return { unit, min, max };
+}
+
+function payMatches(job: CanonicalJob, filter: string) {
+  if (filter === "listed") return Boolean(job.compensation?.trim() && /\d/.test(job.compensation));
+  const scale = parsePay(job.compensation);
+  const [unit, floor = "0"] = filter.split("-");
+  return scale?.unit === unit && scale.min >= Number(floor);
+}
+
+export type PaySummary = {
+  total: number;
+  listed: number;
+  hour: PayBand;
+  year: PayBand;
+  through: string;
+  cached: boolean;
+};
+
+export type PayBand = {
+  count: number;
+  median: number | null;
+  steps: { floor: number; count: number }[];
+};
+
+function summarizePay(values: number[], floors: number[]): PayBand {
+  values.sort((a, b) => a - b);
+  const n = values.length;
+  return {
+    count: n,
+    median: n ? (values[Math.floor((n - 1) / 2)] + values[Math.floor(n / 2)]) / 2 : null,
+    steps: floors.map(floor => ({ floor, count: values.filter(value => value >= floor).length })),
+  };
+}
+
+export function getPaySummary(snapshot: DemoSnapshot, level: JobLevelFilter = "all"): PaySummary {
+  let total = 0, listed = 0;
+  const hour: number[] = [], year: number[] = [];
+  for (const job of snapshot.jobs) {
+    if (!job.active || job.firstSeenAt > snapshot.asOf || !isPubliclyEligible(job)) continue;
+    if (level === "internship" && job.roleLevel !== "Internship" || level === "new-grad" && job.roleLevel !== "New grad") continue;
+    total++;
+    if (!payMatches(job, "listed")) continue;
+    listed++;
+    const pay = parsePay(job.compensation);
+    if (pay) (pay.unit === "hour" ? hour : year).push(pay.min);
+  }
+  return {
+    total, listed,
+    hour: summarizePay(hour, [15, 20, 25, 30, 40, 50]),
+    year: summarizePay(year, [50000, 60000, 75000, 90000, 100000, 125000]),
+    through: snapshot.fallbackCapturedAt ?? snapshot.asOf,
+    cached: !!snapshot.fallbackCapturedAt,
+  };
+}
+
 function matchesFilters(job: CanonicalJob, filters: JobFilters, evaluatedAt: string): boolean {
+  if (filters.pay && !payMatches(job, filters.pay)) return false;
   if (filters.term && !titleTerms(job.title).includes(filters.term)) return false;
   if (filters.fresh && (!isNewListing(job, evaluatedAt) || isPossiblyClosed(job, evaluatedAt))) return false;
   if (
@@ -1818,6 +1901,7 @@ function toListItem(job: CanonicalJob, now: string | Date): JobListItem {
     roleLevel: job.roleLevel,
     workplace: job.workplace,
     compensation: job.compensation,
+    payScale: parsePay(job.compensation),
     sponsorship: job.sponsorship,
     listedRestriction: job.sponsorship ? undefined : job.listedRestriction,
     logoText: job.logoText,
@@ -1911,14 +1995,16 @@ export function queryJobs(
     ),
     evaluatedAt,
   );
-  const afterCursor = decodedCursor
-    ? filteredJobs.filter(
-        (job) => compareFeedSortTuples(
-          getFeedSortTuple(job, evaluatedAt),
-          decodedCursor.tuple,
-        ) > 0,
-      )
-    : filteredJobs;
+  // A unit-specific filter is required for pay order. Equal floors retain
+  // the stable newest-first order. The cursor pins the full snapshot revision.
+  if (filters.sort === "pay") {
+    const amounts = new Map(filteredJobs.map(job => [job.id, parsePay(job.compensation)!.min]));
+    filteredJobs.sort((a, b) => amounts.get(b.id)! - amounts.get(a.id)!);
+  }
+  const previous = decodedCursor ? filteredJobs.findIndex(job =>
+    compareFeedSortTuples(getFeedSortTuple(job, evaluatedAt), decodedCursor.tuple) === 0) : -1;
+  if (decodedCursor && previous < 0) throw new InvalidCursorError("The last job has changed");
+  const afterCursor = filteredJobs.slice(previous + 1);
   const window = afterCursor.slice(0, limit + 1);
   const pageJobs = window.slice(0, limit);
   const hasMore = window.length > limit;
@@ -2610,7 +2696,7 @@ export function getSearchSuggestions(snapshot: DemoSnapshot) {
  */
 export function broaderSearches(filters: JobFilters, snapshot: DemoSnapshot, now = new Date().toISOString()) {
   const rules: Array<[keyof JobFilters, string]> = [
-    ["fresh", "Include earlier listings"], ["term", "Any term"], ["location", "Any location"],
+    ["pay", "Any pay"], ["fresh", "Include earlier listings"], ["term", "Any term"], ["location", "Any location"],
     ["remote", "All work settings"], ["company", "Any company"], ["level", "Both role levels"],
     ["niche", "All specializations"], ["major", "All majors"], ["q", "Remove keywords"],
   ];
@@ -2618,6 +2704,7 @@ export function broaderSearches(filters: JobFilters, snapshot: DemoSnapshot, now
     if (filters[key] === DEFAULT_FILTERS[key]) return [];
     const next = { ...filters, [key]: DEFAULT_FILTERS[key] };
     if (key === "major") next.niche = "all";
+    if (key === "pay") next.sort = "";
     // Clearing the entire search already has a dedicated action.
     const href = buildJobsUrl(next);
     return href === "/jobs" ? [] : [{ key, label, href, total: 0 }];

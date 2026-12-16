@@ -23,5 +23,5 @@ Read `README.md` and `docs/operations.md` first. This file records the owner's s
 
 ## Pending owner setup
 
-- Vercel deploy hook for the production branch, saved as the GitHub secret `VERCEL_DEPLOY_HOOK_URL`. Until then the bundled feed only refreshes when production is redeployed.
+- The scheduled feed export uses GitHub Actions OIDC by default. An optional production deploy hook in `VERCEL_DEPLOY_HOOK_URL` switches the workflow to full rebuilds.
 - Supabase personal access token, saved as the GitHub secret `SUPABASE_ACCESS_TOKEN`. Until then the importer cannot be deployed from CI, and the Simplify CPU fix (merged in #16) is not live: Simplify has not imported since 2026-09-11. Once the secret exists, run `Deploy ingest function` by hand.

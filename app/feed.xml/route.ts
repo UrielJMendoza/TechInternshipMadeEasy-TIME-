@@ -42,7 +42,7 @@ export async function GET(request: Request) {
     const jobsUrl = new URL(buildJobsUrl(filters), SITE_URL).toString();
     const items = page.items.map((job) => {
       const link = `${SITE_URL}/jobs/${encodeURIComponent(job.id)}`;
-      const description = [job.location, job.roleLevel, job.summary].filter(Boolean).join(" · ");
+      const description = [job.location, job.roleLevel, job.compensation, job.summary].filter(Boolean).join(" · ");
       return [
         "<item>",
         `<title>${xml(`${job.title} at ${job.company}`)}</title>`,

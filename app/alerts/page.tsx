@@ -2,6 +2,7 @@ import { JOB_MAJOR_OPTIONS, parseFilters, serializeFilters } from "@/lib/jobs";
 import { SITE_URL, pageMetadata } from "@/lib/site";
 import { SiteHeader } from "@/app/components/SiteHeader";
 import { SiteFooter } from "@/app/components/SiteFooter";
+import { searchLabel } from "@/lib/inbox";
 import { FeedCopy } from "./FeedCopy";
 
 export const metadata = pageMetadata({
@@ -49,7 +50,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
             {search ? (
               <>
                 <p>{Array.from(new URLSearchParams(search), ([key, value]) =>
-                  toggles[key] ?? (["major", "level", "niche", "term"].includes(key) ? value.replaceAll("-", " ") : value)).join(" · ")}</p>
+                  key === "pay" || key === "sort" ? searchLabel(new URLSearchParams([[key, value]]).toString()) : toggles[key] ?? (["major", "level", "niche", "term"].includes(key) ? value.replaceAll("-", " ") : value)).join(" · ")}</p>
                 <a className="text-link" href={`/jobs?${search}`}>View or change search</a>
               </>
             ) : (

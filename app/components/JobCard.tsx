@@ -27,7 +27,6 @@ export function JobCard({ job, tracker = false, returnTo = "/jobs", featured, on
         : job.listedRestriction
           ? `Listed as ${job.listedRestriction === "US citizens only" ? "US citizens only" : "no sponsorship"}`
           : undefined;
-  const compensationAndSponsorship = [compensation, sponsorship].filter(Boolean).join(" · ");
   // Saved jobs keep the flag from when they were saved, so only fresh feeds show it.
   const showNewBadge = Boolean(job.isNew) && !tracker;
   const foundLabel = tracker ? undefined : job.foundLabel;
@@ -67,15 +66,16 @@ export function JobCard({ job, tracker = false, returnTo = "/jobs", featured, on
       {featured ? <div className="listing-tags">
         <span>{job.roleLevel}</span>
         {job.workplace !== "Not confirmed" && <span>{job.workplace}</span>}
-        {compensation && <span>{compensation}</span>}
+        {compensation && <span className="rate-badge">{compensation}</span>}
         {sponsorship && <span>{sponsorship}</span>}
       </div> : <div className="job-facts" aria-label="Job details">
         <span className="recency-stack">
           {recency}
           {foundLabel ? <FoundTime label={foundLabel} timestamp={job.firstSeenAt} /> : null}
         </span>
-        <span>{job.roleLevel} · {job.workplace}</span>
-        {compensationAndSponsorship ? <span>{compensationAndSponsorship}</span> : null}
+        <span>{job.roleLevel}{job.workplace !== "Not confirmed" && " · " + job.workplace}</span>
+        {compensation && <span className="rate-badge">{compensation}</span>}
+        {sponsorship && <span>{sponsorship}</span>}
       </div>}
       <JobActions job={job} tracker={tracker} onPreview={onPreview} />
     </article>

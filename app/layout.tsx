@@ -9,6 +9,7 @@ import "./inbox.css";
 import "./navigation.css";
 import "./jobs/search.css";
 import "./discovery.css";
+import "./pay.css";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_THEME_COLOR, SITE_TITLE, SITE_URL } from "@/lib/site";
 import { SiteAnalytics } from "./components/SiteAnalytics";
 

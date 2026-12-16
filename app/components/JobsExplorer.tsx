@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { FeedUpdate, type FeedTime } from "./FeedUpdate";
+import { searchLabel } from "@/lib/inbox";
 import { Icon } from "./Icon";
 import { SearchInput } from "./SearchInput";
 import { SaveSearch } from "./SavedSearches";
@@ -10,6 +12,7 @@ import { useJobPreview } from "./JobPreview";
 import type { JobCardData, JobFilters } from "./job-types";
 
 type JobsExplorerProps = {
+  initialTime: FeedTime;
   initialJobs: JobCardData[];
   initialCursor: string | null;
   initialFilters: JobFilters;
@@ -54,7 +57,19 @@ function groupAdjacentCompanies(jobs: JobCardData[]): CompanyJobGroup[] {
   return groups;
 }
 
+type Results = FeedTime & {
+  items: JobCardData[];
+  total: number;
+  nextCursor: string | null;
+  alternatives: NonNullable<JobsExplorerProps["alternatives"]>;
+};
+
+function payLabel(pay: string) {
+  return searchLabel("pay=" + pay);
+}
+
 export function JobsExplorer({
+  initialTime,
   initialJobs,
   initialCursor,
   initialFilters,
@@ -63,9 +78,11 @@ export function JobsExplorer({
   majorOptions,
   termOptions,
   heading,
-  alternatives = [],
+  alternatives: initialAlternatives = [],
 }: JobsExplorerProps) {
   const form = useRef<HTMLFormElement>(null);
+  const [time, setTime] = useState(initialTime);
+  const [alternatives, setAlternatives] = useState(initialAlternatives);
   const [jobs, setJobs] = useState(initialJobs);
   const [cursor, setCursor] = useState<string | null>(initialCursor);
   const [totalCount, setTotalCount] = useState(total);
@@ -117,12 +134,26 @@ export function JobsExplorer({
     } catch { /* The filtered return URL still works without session storage. */ }
   }
 
+  function refresh(page: Results) {
+    if (!Array.isArray(page.items) || !Number.isInteger(page.total)) throw new Error("Invalid job page");
+    setJobs(page.items);
+    setCursor(page.nextCursor);
+    setTotalCount(page.total);
+    setTime({ through: page.through, cached: page.cached });
+    setAlternatives(page.alternatives ?? []);
+    setError("");
+    setPaginationStatus("");
+    setCollapsedCompanyGroups(new Set());
+  }
+
   const filterChips = Object.entries(initialFilters).flatMap(([key,value]) => {
-    if (!value || value === "all") return [];
+    if (!value || value === "all" || key === "sort") return [];
     const params = new URLSearchParams(initialQuery);
     params.delete(key);
     if (key === "major") params.delete("niche");
+    if (key === "pay") params.delete("sort");
     const labels: Record<string, string> = {
+      pay: payLabel(initialFilters.pay),
       sponsorship: "Confirmed sponsorship", unrestricted: "Hide sponsorship limits", remote: "Remote", fresh: "New in 24 h",
       level: value === "new-grad" ? "New grad" : "Internship",
       major: majorOptions.find(item => item.id === value)?.label ?? "",
@@ -140,6 +171,7 @@ export function JobsExplorer({
     setExtraCount(["term", "remote", "sponsorship", "unrestricted"].filter(name => selected.get(name)).length);
   }
   const hasActiveFilters = Boolean(
+    initialFilters.pay ||
     initialFilters.q ||
     initialFilters.company ||
     initialFilters.term ||
@@ -199,14 +231,7 @@ export function JobsExplorer({
         refreshParams.delete("cursor");
         const refreshResponse = await fetch(`/api/jobs?${refreshParams.toString()}`, {signal: AbortSignal.timeout(15_000)});
         if (!refreshResponse.ok) throw new Error("Unable to refresh jobs");
-        const refreshed = (await refreshResponse.json()) as {
-          items: JobCardData[];
-          nextCursor: string | null;
-          total: number;
-        };
-        setJobs(refreshed.items);
-        setCursor(refreshed.nextCursor);
-        setTotalCount(refreshed.total);
+        refresh(await refreshResponse.json() as Results);
         setPaginationStatus("Results refreshed with the same filters because the feed changed.");
         return;
       }
@@ -245,6 +270,7 @@ export function JobsExplorer({
       if (next) params.set(key, next);
       else params.delete(key);
     }
+    if (!params.has("pay") || params.get("pay") === "listed") params.delete("sort");
     event.preventDefault();
     window.location.assign(params.size ? "/jobs?" + params : "/jobs");
   }
@@ -268,7 +294,7 @@ export function JobsExplorer({
           </a>
         </div>
 
-        <form className="filter-form" action="/jobs" method="get" ref={form} onSubmit={submit}>
+        <form id="find-jobs" className="filter-form" action="/jobs" method="get" ref={form} onSubmit={submit}>
           {initialFilters.level !== "all" && <input type="hidden" name="level" value={initialFilters.level} />}
           {initialFilters.company && <input type="hidden" name="company" value={initialFilters.company} />}
           {initialFilters.source && <input type="hidden" name="source" value={initialFilters.source} />}
@@ -348,6 +374,34 @@ export function JobsExplorer({
             </div>
           </div>
         </form>
+        <div className="pay-controls">
+          <label><Icon name="money" size={18} />
+            <select name="pay" form="find-jobs" aria-label="Minimum starting pay"
+              defaultValue={initialFilters.pay} onChange={() => form.current?.requestSubmit()}>
+              <option value="">Any pay</option>
+              <option value="listed">Pay listed</option>
+              {(["hour", "year"] as const).map(unit => {
+                const values = (unit === "hour" ? [15, 20, 25, 30, 40, 50] : [50000, 60000, 75000, 90000, 100000, 125000])
+                  .map(n => unit + "-" + n);
+                if (initialFilters.pay.startsWith(unit + "-") && !values.includes(initialFilters.pay)) values.push(initialFilters.pay);
+                return <optgroup key={unit} label={unit === "hour" ? "Hourly minimum" : "Annual minimum"}>
+                  {[unit, ...values].map(value => <option key={value} value={value}>{payLabel(value)}</option>)}
+                </optgroup>;
+              })}
+            </select>
+          </label>
+          {initialFilters.pay && initialFilters.pay !== "listed" &&
+            <label>
+              <select name="sort" form="find-jobs" aria-label="Sort results"
+                defaultValue={initialFilters.sort} onChange={() => form.current?.requestSubmit()}>
+                <option value="">Newest first</option>
+                <option value="pay">Highest pay</option>
+              </select>
+            </label>}
+          <a href={initialFilters.level === "all" ? "/pay" : "/pay?level=" + initialFilters.level}>
+            Pay guide <Icon name="arrow" size={15} />
+          </a>
+        </div>
         {filterChips.length ? <nav className="active-filter-chips" aria-label="Active filters">
           {filterChips.map(chip=><a key={chip.key} href={chip.href} aria-label={`Remove ${chip.label} filter`}>{chip.label} <span aria-hidden="true">×</span></a>)}
           <a href="/jobs">Clear all</a>
@@ -357,8 +411,10 @@ export function JobsExplorer({
       <section className="results-section" aria-labelledby="results-title" onClickCapture={preserveResults}>
         <div className="results-heading">
           <div>
-            <h2 id="results-title">{hasActiveFilters ? "Filtered jobs" : "Newest jobs"}</h2>
+            <h2 id="results-title">{initialFilters.sort === "pay" ? "Highest starting pay" : hasActiveFilters ? "Filtered jobs" : "Newest jobs"}</h2>
             <p>{number(totalCount)} matching opportunities</p>
+            <FeedUpdate<Results> url={"/api/jobs?" + initialQuery} time={time} apply={refresh}
+              paused={loading || jobs.length > 36 || collapsedCompanyGroups.size > 0} protectResults />
           </div>
           <div className="results-tools">
             {initialQuery && <SaveSearch query={initialQuery} />}

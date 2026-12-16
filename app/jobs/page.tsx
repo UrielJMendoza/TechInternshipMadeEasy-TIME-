@@ -8,7 +8,7 @@ import { pageMetadata } from "@/lib/site";
 
 export const metadata: Metadata = pageMetadata({
   title: "Newest jobs, grouped by company · Timley",
-  description: "Browse internships and new-grad roles by season, major, location and work style. No account required.",
+  description: "Find internships and new-grad jobs by starting pay, season, major, location and work style. No account required.",
   path: "/jobs",
 });
 
@@ -29,6 +29,7 @@ export default async function JobsPage({ searchParams }: JobsPageProps) {
         <JobsExplorer
           key={serializeFilters(filters) || "all-jobs"}
           heading="Find jobs"
+          initialTime={{ through: snapshot.fallbackCapturedAt ?? snapshot.asOf, cached: !!snapshot.fallbackCapturedAt }}
           initialJobs={page.items}
           initialCursor={page.nextCursor}
           termOptions={getJobTerms(snapshot)}

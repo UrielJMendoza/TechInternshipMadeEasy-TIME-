@@ -1,8 +1,8 @@
 name: Refresh bundled feed
 
-# Rebuild production after each scheduled import so the deployment carries a
-# fresh snapshot. Visitors then read jobs from the deployment, and the live
-# reader only fetches the few rows changed since, keeping Supabase egress low.
+# Refresh the regional runtime snapshot after each import or rebuild production
+# when configured with a deploy hook. The live reader only fetches the
+# few rows changed since, keeping Supabase egress low.
 # Imports: official boards 00:45 and 12:45, community lists 06:15-06:40 and
 # 18:15-18:40 UTC.
 on:

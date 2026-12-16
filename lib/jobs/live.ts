@@ -999,8 +999,7 @@ function laterIso(left: string, right: string): string {
 async function syncDeltaRows(admitThrough: string): Promise<DeltaSync> {
   const now = Date.now();
   const newer = await getScheduledFeed(baseline.capturedAt);
-  if (newer && newer.capturedAt > baseline.capturedAt) baseline = newer;
-  const selected = baseline;
+  const selected = newer && newer.capturedAt > baseline.capturedAt ? newer : baseline;
   const previous = deltaRowStore?.baseline === selected ? deltaRowStore : null;
   const incremental = previous !== null && now - previous.fullSyncedAt < FULL_RESYNC_INTERVAL_MS;
   const admittedThrough = incremental ? laterIso(previous.admittedThrough, admitThrough) : admitThrough;
@@ -1117,12 +1116,19 @@ async function refreshPublicJobsSnapshot(asOf?: string): Promise<DemoSnapshot> {
     activeJobs,
     invalidRows: built.invalidRows,
   };
-  const minActiveJobs = baseline.rows.length < 10
-    ? Math.min(1, baseline.rows.length)
-    : Math.floor(baseline.rows.length * 0.45);
+  const baselineCount = Math.max(baseline.rows.length, sync.store.baseline.rows.length);
+  const minActiveJobs = baselineCount < 10
+    ? Math.min(1, baselineCount)
+    : Math.floor(baselineCount * 0.45);
   if (activeJobs < minActiveJobs) throw new Error("catastrophic_active_feed_shrink");
 
   const finishedAt = isoNow();
+  // Commit only a validated export. A slower concurrent request must never
+  // replace it with an older baseline or incompatible delta rows.
+  if (sync.store.baseline.capturedAt >= baseline.capturedAt) {
+    baseline = sync.store.baseline;
+    deltaRowStore = sync.store;
+  }
   feedHealth = {
     status: "healthy",
     mode: "live",
@@ -1147,7 +1153,6 @@ async function refreshPublicJobsSnapshot(asOf?: string): Promise<DemoSnapshot> {
     pendingRows: null,
     expiredRows: mergedRows.length - rows.length,
   };
-  deltaRowStore = sync.store;
   feedLog("info", "refresh_succeeded", {
     snapshotAt,
     syncMode: sync.mode,

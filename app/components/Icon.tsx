@@ -1,4 +1,5 @@
 const paths = {
+  money: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM15 9c-1-2-6-2-6 1s6 1 6 4-5 3-6 1M12 6v2m0 8v2",
   compare: "M3 4h7v16H3zM14 4h7v16h-7z",
   preview: "M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   inbox: "M3 13 6 4h12l3 9v7H3zM3 13h5l2 3h4l2-3h5",

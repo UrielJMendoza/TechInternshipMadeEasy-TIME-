@@ -1,4 +1,4 @@
-import { decodeJobCursor, InvalidCursorError, parseFilters, queryJobs } from "@/lib/jobs";
+import { broaderSearches, decodeJobCursor, InvalidCursorError, parseFilters, queryJobs } from "@/lib/jobs";
 import { getPublicJobsSnapshot } from "@/lib/jobs/live";
 
 export async function GET(request: Request) {
@@ -11,7 +11,11 @@ export async function GET(request: Request) {
     const snapshot = await getPublicJobsSnapshot(cursorSnapshot);
     const page = queryJobs(filters, { cursor, limit: 36, snapshot });
     return Response.json(
-      { items: page.items, nextCursor: page.nextCursor, total: page.total },
+      {
+        items: page.items, nextCursor: page.nextCursor, total: page.total,
+        through: snapshot.fallbackCapturedAt ?? snapshot.asOf, cached: !!snapshot.fallbackCapturedAt,
+        alternatives: page.total ? [] : broaderSearches(filters, snapshot, page.evaluatedAt),
+      },
       { headers: { "cache-control": "public, max-age=60, stale-while-revalidate=300" } },
     );
   } catch (error) {

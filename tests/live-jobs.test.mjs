@@ -30,11 +30,11 @@ const publicConfigUrl = `data:text/javascript;base64,${Buffer.from(stripTypeScri
 const liveSource = await readFile(new URL("../lib/jobs/live.ts", import.meta.url), "utf8");
 let freshLiveModuleSequence = 0;
 
-async function loadFreshLiveModule(fallbackRows = [fallbackFixture]) {
+async function loadFreshLiveModule(fallbackRows = [fallbackFixture], scheduled = null) {
   freshLiveModuleSequence += 1;
   const marker = `fresh-${freshLiveModuleSequence}`;
   const freshFallbackUrl = `data:text/javascript;base64,${Buffer.from(
-    `export async function getScheduledFeed() { return null; } export const BUNDLED_FALLBACK_CAPTURED_AT = "2026-08-31T22:15:17.000Z"; export const BUNDLED_FALLBACK_ROWS = ${JSON.stringify(fallbackRows)}; export const TEST_MARKER = ${JSON.stringify(marker)};`,
+    `export async function getScheduledFeed() { return ${JSON.stringify(scheduled)}; } export const BUNDLED_FALLBACK_CAPTURED_AT = "2026-08-31T22:15:17.000Z"; export const BUNDLED_FALLBACK_ROWS = ${JSON.stringify(fallbackRows)}; export const TEST_MARKER = ${JSON.stringify(marker)};`,
   ).toString("base64")}`;
   const source = stripTypeScriptTypes(liveSource)
     .replace(/from "\.\/index";/, `from "${domainUrl}";`)
@@ -1429,4 +1429,28 @@ test("newly imported older listings do not outrank recent postings", () => {
   const page=queryJobs({}, {snapshot,now:'2026-08-31T22:15:00Z'});
   assert.equal(page.items[0].company,'ZZZ');
   assert.equal(page.items[1].freshnessKind,'reported');
+});
+
+test("a verified scheduled export catches up a deferred instance without transferring the large import", async () => {
+  const rows = manyLiveRows(2501);
+  await withClockedRepository(rows, async (original, { transfers }) => {
+    await original.getPublicJobsSnapshot();
+    assert.equal(original.getPublicJobsFeedHealth().mode, "deferred");
+    const updated = await loadFreshLiveModule(undefined, { rows, capturedAt: "2026-09-05T16:00:00.000Z" });
+    const snapshot = await updated.getPublicJobsSnapshot();
+    assert.equal(snapshot.jobs.length, rows.length);
+    assert.equal(updated.getPublicJobsFeedHealth().mode, "live");
+    assert.equal(transfers.reduce((sum, item) => sum + item.rows, 0), 0);
+  });
+});
+
+test("an invalid scheduled export cannot replace a verified fallback", async () => {
+  await withClockedRepository([], async () => {
+    const freshLive = await loadFreshLiveModule(undefined, {
+      rows: [{ id: "incomplete" }], capturedAt: "2026-09-05T16:00:00.000Z",
+    });
+    const snapshot = await freshLive.getPublicJobsSnapshot();
+    assert.equal(snapshot.jobs[0].title, fallbackFixture.title);
+    assert.equal(snapshot.fallbackCapturedAt, "2026-08-31T22:15:17.000Z");
+  });
 });

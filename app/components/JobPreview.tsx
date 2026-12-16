@@ -1,5 +1,6 @@
 "use client";
 
+import { ListingEarnings } from "@/app/components/Pay";
 import { useEffect, useRef, useState } from "react";
 import { trackerDate, visaLabel } from "@/lib/tracker";
 import { jobDetailHref } from "@/lib/navigation/job-return-path";
@@ -99,6 +100,7 @@ function JobPreview({ jobs, index, select, returnTo }: {
             {job.degrees?.length ? <div><dt>Degrees</dt><dd>{job.degrees.join(", ")}</dd></div> : null}
             <div><dt>Visa support</dt><dd>{visa}</dd></div>
           </dl>
+          {job.payScale && <ListingEarnings key={job.id} scale={job.payScale} />}
           {job.summary && <p>{job.summary}</p>}
           {job.requirements?.length ? <>
             <h3>Requirements</h3>

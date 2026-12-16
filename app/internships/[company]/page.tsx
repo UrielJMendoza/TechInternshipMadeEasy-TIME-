@@ -58,6 +58,7 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
       <div className="jobs-shell">
         <JobsExplorer
           key={serializeFilters(filters)}
+          initialTime={{ through: snapshot.fallbackCapturedAt ?? snapshot.asOf, cached: !!snapshot.fallbackCapturedAt }}
           initialJobs={page.items}
           initialCursor={page.nextCursor}
           termOptions={getJobTerms(snapshot)}

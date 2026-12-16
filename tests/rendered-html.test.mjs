@@ -3,14 +3,14 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 
-async function render(pathname = "/", headers = {}) {
+async function render(pathname = "/", headers = {}, method = "GET") {
   const workerUrl = new URL(process.env.TIMLEY_TEST_ARTIFACT === "vercel" ? "../.vercel/output/functions/__server.func/index.mjs" : "../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-${Math.random()}`);
   const { default: worker } = await import(workerUrl.href);
 
   return worker.fetch(
     new Request(new URL(pathname, "http://localhost"), {
-      headers: { accept: "text/html", host: "localhost", ...headers },
+      method, headers: { accept: "text/html", host: "localhost", ...headers },
     }),
     {
       ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) },
@@ -694,4 +694,33 @@ test("suggestions share a small public directory, and no-match pages offer count
     assert.equal((doc.match(/<h1[ >]/g) ?? []).length, 1);
   }
   assert.ok(html.includes("Save search"));
+});
+
+test("pay guide, filtered results, previews, RSS alerts and API agree on starting pay", async () => {
+  const level = "internship";
+  const home = await htmlFor("/");
+  assert.ok(home.includes('class="pay-strip content-shell"') && home.includes('href="/pay"'));
+  const guide = await htmlFor("/pay?level=" + level);
+  assert.ok(guide.includes('rel="canonical" href="https://timley.dev/pay"'));
+  assert.ok(guide.includes("Earnings calculator") && guide.includes("Median starting pay"));
+  assert.ok(guide.includes('href="/jobs?level=internship&amp;pay=hour-25&amp;sort=pay"'));
+  const query = "level=internship&pay=hour-25&sort=pay";
+  const jobs = await htmlFor("/jobs?" + query);
+  assert.ok(jobs.includes('name="pay"') && jobs.includes('name="sort"') && jobs.includes("Highest starting pay"));
+  assert.ok(jobs.includes('class="rate-badge"') && jobs.includes('aria-label="Remove $25+/hr filter"'));
+  const page = await (await render("/api/jobs?" + query)).json();
+  const summary = await (await render("/api/jobs/highlights?level=" + level)).json();
+  assert.ok(page.total > 0 && page.total === summary.hour.steps.find(step => step.floor === 25).count);
+  assert.ok(Number.isFinite(Date.parse(page.through)) && typeof page.cached === "boolean");
+  assert.ok(page.items.every((item, i) => item.payScale.unit === "hour" && item.payScale.min >= 25 &&
+    (!i || item.payScale.min <= page.items[i - 1].payScale.min)));
+  assert.ok((await htmlFor("/jobs/" + page.items[0].id)).replaceAll("<!-- -->", "").includes("Estimate my earnings"));
+  const alerts = await htmlFor("/alerts?search=1&" + query);
+  assert.ok(alerts.includes("$25+/hr") && alerts.includes("pay=hour-25&amp;sort=pay"));
+  const rss = await (await render("/feed.xml?" + query)).text();
+  assert.ok(rss.includes("/hr") && !rss.includes("k/yr"));
+  const highlights = await (await render("/api/jobs/highlights?view=home")).json();
+  assert.ok(highlights.latest.length > 0 && highlights.latest.length <= 6);
+  assert.equal(highlights.total, 4416);
+  assert.equal((await render("/api/internal/refresh-feed", {}, "POST")).status, 403);
 });

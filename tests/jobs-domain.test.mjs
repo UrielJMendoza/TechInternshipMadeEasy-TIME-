@@ -344,6 +344,7 @@ test("filters parse defensively and serialize to one canonical copied URL", () =
     sponsorship: true,
     unrestricted: true,
     fresh: true,
+    pay: "", sort: "",
     term: "",
     source: "lever",
   });
@@ -358,7 +359,7 @@ test("filters parse defensively and serialize to one canonical copied URL", () =
 
   assert.deepEqual(
     parseFilters({ level: "not-a-level", major: "invalid", niche: "finance", source: "unknown", remote: "false" }),
-    { q: "", company: "", level: "all", major: "all", niche: "all", location: "", remote: false, sponsorship: false, unrestricted: false, fresh: false, term: "", source: "" },
+    { q: "", company: "", level: "all", major: "all", niche: "all", location: "", remote: false, sponsorship: false, unrestricted: false, fresh: false, term: "", source: "", pay: "", sort: "" },
   );
   assert.equal(parseFilters({ major: "business", niche: "security" }).niche, "all");
 });
@@ -1081,4 +1082,48 @@ test("comparison distinguishes reported restrictions from confirmed sponsorship 
   assert.equal(personal.Pay, undefined);
   assert.equal(personal["Visa support"], undefined);
   assert.equal(tracker.trackerDate("unknown"), "");
+});
+
+test("pay comparisons require unambiguous dollar amounts, periods and ordered endpoints", () => {
+  const { parsePay } = domainModule;
+  for (const [raw, unit, min, max] of [
+    ["$40.50–$50.00 per hour", "hour", 40.5, 50],
+    ["$60/hr", "hour", 60, 60],
+    ["$82.5k to $110k/yr", "year", 82500, 110000],
+    ["$80,000-$110,000 USD per year", "year", 80000, 110000],
+    ["$118,000-$176,000 annually", "year", 118000, 176000],
+    ["USD $20 hourly", "hour", 20, 20],
+  ]) assert.deepEqual(parsePay(raw), { unit, min, max }, raw);
+  for (const raw of ["", "Competitive", "$451", "$500/mo", "$20-$15/hr", "$90-110k/yr",
+    "CA$20/hr", "$15/hour + benefits", "$80,000/hr", "$5/yr", "$0/hr", "$4,2/hour", undefined]) {
+    assert.equal(parsePay(raw), undefined, raw);
+  }
+  assert.equal(serializeFilters({ pay: "hour-0", sort: "pay" }), "");
+  assert.equal(serializeFilters({ pay: "listed", sort: "pay" }), "pay=listed");
+  assert.equal(serializeFilters({ pay: "year-75000", sort: "pay" }), "pay=year-75000&sort=pay");
+});
+
+test("the guide uses each visible starting rate once and filters by that same lower endpoint", () => {
+  const demo = createDemoSnapshot(AS_OF);
+  const jobs = ["$22 to $80/hr", "$28/hr", "$40/hr", "$30/hr", "$88k/yr", "$18/day", undefined, "$70/hr"]
+    .map((compensation, i) => ({ ...demo.jobs[i], roleLevel: i === 4 ? "New grad" : "Internship",
+      firstSeenAt: AS_OF, compensation, active: i !== 7 }));
+  const snapshot = { ...demo, jobs };
+  const summary = domainModule.getPaySummary(snapshot);
+  assert.deepEqual([summary.total, summary.listed, summary.hour.count, summary.year.count], [7, 6, 4, 1]);
+  assert.equal(summary.hour.median, 29);
+  assert.equal(summary.year.median, 88000);
+  assert.equal(domainModule.getPaySummary(snapshot, "internship").year.median, null);
+  for (const { floor, count } of summary.hour.steps) {
+    assert.equal(queryJobs({ pay: "hour-" + floor }, { snapshot }).total, count);
+  }
+  assert.equal(queryJobs({ pay: "listed" }, { snapshot }).total, summary.listed);
+  const filter = { pay: "hour-25", sort: "pay" };
+  const a = queryJobs(filter, { snapshot, limit: 2 });
+  const b = queryJobs(filter, { snapshot, cursor: a.nextCursor, limit: 2 });
+  assert.deepEqual([...a.items, ...b.items].map(job => job.payScale.min), [40, 30, 28]);
+  assert.equal(b.nextCursor, null);
+  assert.throws(() => queryJobs({ pay: "hour" }, { snapshot, cursor: a.nextCursor }), InvalidCursorError);
+  const changed = { ...snapshot, jobs: jobs.map((job, i) => i === 1 ? { ...job, compensation: "$75/hr" } : job) };
+  assert.throws(() => queryJobs(filter, { snapshot: changed, cursor: a.nextCursor }), InvalidCursorError);
 });

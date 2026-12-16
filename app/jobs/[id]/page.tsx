@@ -1,3 +1,4 @@
+import { ListingEarnings } from "@/app/components/Pay";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CompanyLogo } from "@/app/components/CompanyLogo";
@@ -125,6 +126,7 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
 
           <div className="detail-body">
             <div className="detail-copy">
+              {job.payScale && <ListingEarnings key={job.id} scale={job.payScale} />}
               <h2>About this opportunity</h2>
               <p>{job.summary ?? "Open the employer’s listing for the full description, qualifications and application deadline."}</p>
               {job.requirements?.length ? <><h2>From the employer’s requirements</h2><ul>{job.requirements.map(requirement=><li key={requirement}>{requirement}</li>)}</ul></> : null}

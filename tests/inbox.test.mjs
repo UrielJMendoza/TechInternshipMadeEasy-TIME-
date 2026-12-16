@@ -359,3 +359,11 @@ test("checkpoints never move backwards and deleted searches are pruned", () => {
   assert.deepEqual(result.state.seen, [["job_new", iso(MONDAY - H)]]);
   assert.deepEqual(pruneInbox(state, []).searches, {});
 });
+
+test("saved searches and their inbox requests keep minimum pay and order", () => {
+  const key = "pay=hour-25&sort=pay";
+  assert.deepEqual(decodeSearches(JSON.stringify([key])), [key]);
+  assert.equal(searchLabel(key), "$25+/hr · Highest pay first");
+  assert.equal(searchLabel("pay=year-90000"), "$90,000+/yr");
+  assert.equal(searchLabel("pay=listed"), "Pay listed");
+});

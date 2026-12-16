@@ -28,3 +28,18 @@ export const BUNDLED_FALLBACK_ROWS: readonly unknown[] = Object.freeze([
   ...fallbackJobs09,
   ...fallbackJobs10,
 ]);
+
+export async function scheduledFeedCache() {
+  const { getCache } = await import("@vercel/functions");
+  return getCache({ namespace: "timley:ogkocdharscqzdrnlpnq:public-jobs:v1" });
+}
+
+export async function getScheduledFeed(after: string): Promise<{ rows: unknown[]; capturedAt: string } | null> {
+  if (process.env.VERCEL_ENV !== "production") return null;
+  try {
+    const { readExport } = await import("./scheduled.mjs");
+    return await readExport(await scheduledFeedCache(), after, Math.max(500, Math.floor(BUNDLED_FALLBACK_ROWS.length * .45)));
+  } catch {
+    return null;
+  }
+}

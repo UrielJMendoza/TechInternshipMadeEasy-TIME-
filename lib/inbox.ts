@@ -18,7 +18,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 export const SEARCH_FIELDS = new Set([
-  "q", "company", "location", "major", "niche", "level", "term", "fresh", "remote", "sponsorship", "unrestricted", "source",
+  "q", "company", "location", "major", "niche", "level", "term", "pay", "sort", "fresh", "remote", "sponsorship", "unrestricted", "source",
 ]);
 
 export type StartDays = (typeof START_CHOICES)[number];
@@ -111,6 +111,13 @@ const LABELS: Record<string, string> = {
 export function searchLabel(query: string): string {
   const label = Array.from(new URLSearchParams(query), ([name, value]) => {
     if (name === "q" || name === "company" || name === "location") return value;
+    if (name === "pay") {
+      const [unit, floor] = value.split("-");
+      return unit === "listed" ? "Pay listed" : floor
+        ? "$" + Number(floor).toLocaleString("en-US") + "+/" + (unit === "hour" ? "hr" : "yr")
+        : unit === "hour" ? "Hourly pay" : "Annual pay";
+    }
+    if (name === "sort") return "Highest pay first";
     return LABELS[name] ?? (value.charAt(0).toUpperCase() + value.slice(1)).replaceAll("-", " ");
   }).join(" · ");
   return label || "All jobs";

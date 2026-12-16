@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { JobCardData } from "./job-types";
 import { JobCard } from "./JobCard";
 import { useJobPreview } from "./JobPreview";
@@ -8,21 +8,22 @@ import { Icon } from "./Icon";
 
 const fields = [
   { label: "All fields", query: "" },
+  { label: "Pay listed", query: "pay=listed" },
   { label: "Software", query: "major=computer-science&niche=software-engineering" },
   { label: "Data & ML", query: "major=computer-science&niche=data-ml" },
   { label: "Engineering", query: "major=engineering" },
   { label: "Business", query: "major=business" },
 ];
 
-type Preview = { items: JobCardData[]; total: number };
+type Preview = { through: string; items: JobCardData[]; total: number };
 
-export function HomeFeed({ latest }: { latest: JobCardData[] }) {
+export function HomeFeed({ latest, through, update }: { latest: JobCardData[]; through: string; update: ReactNode }) {
   const [selected, setSelected] = useState(fields[0]);
   const [previews, setPreviews] = useState<Record<string, Preview>>({});
   const [failed, setFailed] = useState("");
   const { label, query } = selected;
   const preview = previews[query];
-  const busy = !!query && !preview && failed !== query;
+  const busy = !!query && preview?.through !== through && failed !== query;
   const href = query ? "/jobs?" + query : "/jobs";
   const cards = query ? preview?.items : latest;
   const returnTo = query ? href : "/";
@@ -45,7 +46,7 @@ export function HomeFeed({ latest }: { latest: JobCardData[] }) {
           companies.add(job.company);
           return true;
         });
-        if (active) setPreviews(current => ({ ...current, [query]: { items: unique.slice(0, 6), total } }));
+        if (active) setPreviews(current => ({ ...current, [query]: { items: unique.slice(0, 6), total, through } }));
       } catch {
         if (active) setFailed(query);
       } finally {
@@ -53,12 +54,12 @@ export function HomeFeed({ latest }: { latest: JobCardData[] }) {
       }
     })();
     return () => { active = false; controller.abort(); clearTimeout(timer); };
-  }, [query, busy]);
+  }, [query, busy, through]);
 
   return (
     <section className="feed-preview" aria-labelledby="newest-listings-title">
       <div className="section-heading">
-        <h2 id="newest-listings-title">Newest listings</h2>
+        <div className="listing-heading"><h2 id="newest-listings-title">Newest listings</h2>{update}</div>
         <a href={href}>{query && preview ? "View all " + preview.total.toLocaleString("en-US") : "Browse all jobs"} <Icon name="arrow" /></a>
       </div>
       <nav className="field-links" aria-label="Preview jobs by field">
@@ -75,7 +76,7 @@ export function HomeFeed({ latest }: { latest: JobCardData[] }) {
         <a href="/internships">More fields <Icon name="arrow" size={15} /></a>
       </nav>
       <div aria-busy={busy}>
-        {busy && <p className="preview-message" role="status">Loading {label} jobs…</p>}
+        {busy && !preview && <p className="preview-message" role="status">Loading {label} jobs…</p>}
         {query && failed === query && <p className="preview-message" role="alert">
           Couldn’t load the preview. <button type="button" onClick={() => setFailed("")}>Try again</button> or <a href={href}>view all results</a>.
         </p>}

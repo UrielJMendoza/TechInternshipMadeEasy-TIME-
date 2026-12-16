@@ -209,3 +209,41 @@ test("a failed or implausible export leaves the committed snapshot untouched", a
   const skipped = await runExport({ env: { VERCEL_ENV: "preview" }, fetchImpl: () => assert.fail("previews must not export") });
   assert.equal(skipped.status, "skipped");
 });
+
+test("runtime exports are complete and atomic, ignore older versions and fail safely on eviction", async () => {
+  const { publishExport, readExport } = await import("../lib/jobs/scheduled.mjs");
+  const cache = new Map();
+  const base = "2026-09-28T06:00:00.000Z";
+  const batch = { capturedAt: "2026-09-28T07:00:00.000Z", rows: [row(0), row(1)] };
+  await publishExport(cache, batch, 2);
+  assert.deepEqual(await readExport(cache, base, 2), batch);
+  assert.equal(await readExport(cache, batch.capturedAt, 2), null);
+  const published = cache.get("published");
+  await assert.rejects(publishExport(cache, { ...batch, rows: [row(0)] }, 2), /too_small/);
+  await publishExport(cache, { ...batch, capturedAt: base }, 2);
+  assert.deepEqual(cache.get("published"), published);
+  cache.delete(published.version + "/0");
+  assert.equal(await readExport(cache, base, 2), null);
+  cache.set(published.version + "/0", "bad");
+  assert.equal(await readExport(cache, base, 2), null);
+});
+
+test("only a recent token for the production feed workflow may request an export", async () => {
+  const { allowRefresh } = await import("../lib/jobs/scheduled.mjs");
+  const { generateKeyPair, SignJWT } = await import("jose");
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
+  const repository = "UrielJMendoza/TechInternshipMadeEasy-TIME-";
+  const ref = "refs/heads/claude/internship-tracker-app-05orfv";
+  const workflow = repository + "/.github/workflows/refresh-feed.yml@" + ref;
+  const sign = (extra = {}) => new SignJWT({
+    repository, repository_id: "1294237086", repository_owner_id: "184673494",
+    workflow_ref: workflow, ref, event_name: "schedule", iss: "https://token.actions.githubusercontent.com",
+    aud: "https://timley.dev/api/internal/refresh-feed", ...extra,
+  }).setProtectedHeader({ alg: "RS256" }).setIssuedAt().setExpirationTime("2m").sign(privateKey);
+  assert.equal(await allowRefresh(await sign(), publicKey), true);
+  for (const invalid of [{ repository_id: "1" }, { ref: "refs/heads/other" }, { event_name: "pull_request" },
+    { workflow_ref: "other" }, { job_workflow_ref: "other" }, { aud: "other" }, { iss: "other" }]) {
+    assert.equal(await allowRefresh(await sign(invalid), publicKey), false);
+  }
+  assert.equal(await allowRefresh("invalid", publicKey), false);
+});

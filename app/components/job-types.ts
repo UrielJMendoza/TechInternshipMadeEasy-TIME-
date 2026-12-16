@@ -16,6 +16,7 @@ export type JobCardData = {
   roleLevel: "Internship" | "New grad";
   workplace: "Remote" | "Hybrid" | "On-site" | "Not confirmed";
   compensation?: string;
+  payScale?: import("@/lib/jobs").PayScale;
   sponsorship?: "Confirmed" | "Not offered";
   /** Reported by a community list, not checked with the employer. */
   listedRestriction?: "No sponsorship" | "US citizens only";
@@ -50,6 +51,8 @@ export type JobFilters = {
   sponsorship: boolean;
   unrestricted: boolean;
   fresh: boolean;
+  pay: string;
+  sort: "" | "pay";
   term: string;
   source: string;
 };

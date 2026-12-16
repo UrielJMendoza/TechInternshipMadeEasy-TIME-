@@ -6,7 +6,7 @@ export const SITE_NAME = "Timley";
 export const SITE_TITLE = "Timley | Internships and new-grad jobs";
 export const SITE_DESCRIPTION =
   "Find internships and new-grad jobs by major, location and work style. Track applications, autofill forms and set up free alerts. No account required.";
-export const SITE_THEME_COLOR = "#faf9f5";
+export const SITE_THEME_COLOR = "#ffffff";
 
 const SITE_IMAGE = { url: "/og.png", width: 1200, height: 630, alt: "Timley internships and new-grad job index" };
 

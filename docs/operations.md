@@ -1,6 +1,6 @@
 # Timley operations and recovery
 
-Browsing and tracking work without an account. Saved jobs, application statuses and private notes remain in the visitor's browser. Refresh requests send listing IDs only, never notes or application statuses.
+Browsing and tracking work without an account. Application statuses, private notes, custom jobs and autofill remain in the visitor’s browser. Members can explicitly back up up to 100 public listing IDs and 12 search filters. Restoring adds missing items to this browser, where they remain after logout. Refresh requests send listing IDs only, never notes or application statuses.
 
 ## Reviewing reports
 
@@ -76,7 +76,11 @@ The repository's importer checksum is `b23277ff98502497b3dc5ff1eef4f7e9ddb9c2076
 
 The `passkey_matches` migration and the `matches` Edge Function are independent of ingestion. Deploy the latter with `supabase functions deploy matches` from the repository root against the linked project. The handler verifies WebAuthn or a server-issued opaque session itself, so its gateway JWT setting is disabled. Keep the service credential in the function runtime. Client roles have no access to the match tables or challenge procedure.
 
-A passkey identifies one account. A synced passkey can sign in on another device. There is no email recovery. Sign-out revokes one session. Deleting an account removes the synced preferences and all sessions. Device-local data and the passkey in the password manager remain separate. Allow public key creation and authentication only on the same origin.
+Apply `20261216091500_timley_accounts.sql` after `passkey_matches`. Deploy `supabase functions deploy timley-account --no-verify-jwt` with the local modules in its import graph. The function validates credentials or a hashed session. Keep RPCs and tables accessible only to the service role. Passwords use a unique salt and PBKDF2-SHA256 with 600,000 iterations. A one-time recovery code resets the password, rotates the code and revokes old sessions. No email is collected. Never log authentication payloads, cookies or recovery codes.
+
+Test with a temporary username. Make a backup and restore it in a second browser profile. Verify that a password reset ends prior sessions, then delete the test account. A stale backup version must return 409. A username and a passkey are separate accounts.
+
+A passkey identifies one account. A synced passkey can sign in on another device. There is no email recovery. Sign-out revokes one session. Deleting an account removes the credentials, synced preferences, optional backup and all sessions. Device-local data and the passkey in the password manager remain separate. Allow public key creation and authentication only on the same origin.
 
 For release verification use a temporary browser and a virtual authenticator on the production domain. Create a passkey, save new filters, sign out, sign back in, check the synced filters, and delete that temporary account. Check that cross-origin and unauthenticated updates fail. Never use a real job application to test submission. Use a local form with a prevented submit event and count confirmations.
 

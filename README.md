@@ -1,6 +1,6 @@
 # Timley
 
-A free internship and new-graduate job feed at [timley.dev](https://timley.dev). Visitors apply on employer websites. Saved jobs, application statuses, notes and the optional application profile stay in the browser.
+A free internship and new-graduate job feed at [timley.dev](https://timley.dev). Visitors apply on employer websites. Accounts are optional. Members can back up bookmarks and searches. Application statuses, notes and the optional application profile stay in the browser.
 
 ## Architecture
 
@@ -8,7 +8,7 @@ A free internship and new-graduate job feed at [timley.dev](https://timley.dev).
 - Vite/Nitro builds the Vercel artifact with `npm run build:vercel`; `vercel.json` defines the build and response headers.
 - Supabase Postgres stores source observations, job facts, evidence receipts, aliases and private reports. Row-level security protects private operations.
 - The `ingest` Edge Function refreshes six community lists and three configured employer boards. `enrich-employer-evidence` checks bounded public employer data using a private queue.
-- The browser receives public job data only. Ingestion and enrichment use server-side custom authorization; privileged keys never belong in client environment variables. `lib/supabase/public-config.ts` refuses secret and service-role keys even if one is misconfigured.
+- Public job routes return public job data only. Ingestion and enrichment use server-side custom authorization; privileged keys never belong in client environment variables. `lib/supabase/public-config.ts` refuses secret and service-role keys even if one is misconfigured.
 - Production builds bundle a fresh 90-day snapshot. A scheduled workflow updates the public copy after imports. The live reader checks for changes within a per-sync budget. See [operations](docs/operations.md#supabase-egress-and-quota-restrictions).
 - The [pay guide](https://timley.dev/pay) compares posted starting pay separately by period and role level. Try `/jobs?level=internship&pay=hour-25&sort=pay` or `/jobs?pay=year-90000`. Pay filters also work in saved searches, the inbox and RSS. Estimates use only published amounts or rates entered into the calculator.
 - `proxy.ts` issues a per-request CSP nonce for pages (not `middleware.ts`, which Vercel would build as a separate Edge function); `vercel.json` sets HSTS and related response headers. State-changing API routes reject cross-site requests and require a JSON body.
@@ -20,11 +20,11 @@ Home and All jobs share job title, company and location suggestions. Focusing a 
 
 On small screens, the bottom bar connects Home, All jobs, For you, My jobs and Inbox. The Tools menu offers résumé matching, autofill and interview practice. The My jobs count comes from the existing browser tracker. No new personal data is stored.
 
-## Daily picks and passkeys
+## Accounts and daily picks
 
-At `/today` students can choose a role type, field, keyword, location and remote filter. The page limits each review to five jobs, avoids repeated employers when possible and skips existing saves. Skips expire on the next local calendar day. A passkey is optional and syncs only these five filters. Guests can use the full search and tracker.
+At `/today` students can choose a role type, field, keyword, location and remote filter. The page limits each review to five jobs, avoids repeated employers when possible and skips existing saves. Skips expire on the next local calendar day. Accounts sync these filters. At `/account`, choose a username and password or a passkey. Keep the one-time password recovery code safe. Each sign-in method creates its own account. Guests can use the full search and tracker.
 
-The same-origin `/api/matches` route keeps the opaque session in a secure HTTP-only cookie. The matches Edge Function verifies WebAuthn for `https://timley.dev` and stores public credentials, counters, preferences and hashed sessions in dedicated tables. See [operations](docs/operations.md#daily-picks) for deployment and verification.
+The same-origin `/api/matches` and `/api/account` routes keep the opaque session in a secure HTTP-only cookie. The matches Edge Function verifies WebAuthn for `https://timley.dev` and stores public credentials, counters, preferences and hashed sessions in dedicated tables. See [operations](docs/operations.md#daily-picks) for deployment and verification.
 
 ## New since your last check
 

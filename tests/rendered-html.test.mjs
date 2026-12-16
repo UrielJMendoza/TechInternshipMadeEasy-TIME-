@@ -3,14 +3,14 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 
-async function render(pathname = "/", headers = {}, method = "GET") {
+async function render(pathname = "/", headers = {}, method = "GET", body) {
   const workerUrl = new URL(process.env.TIMLEY_TEST_ARTIFACT === "vercel" ? "../.vercel/output/functions/__server.func/index.mjs" : "../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-${Math.random()}`);
   const { default: worker } = await import(workerUrl.href);
 
   return worker.fetch(
     new Request(new URL(pathname, "http://localhost"), {
-      method, headers: { accept: "text/html", host: "localhost", ...headers },
+      method, body, headers: { accept: "text/html", host: "localhost", ...headers },
     }),
     {
       ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) },
@@ -51,7 +51,7 @@ test("RSS feed renders bounded current listings and respects shareable filters",
   assert.match(home, /href="\/feed\.xml">RSS feed<\/a>/);
 });
 
-test("homepage renders the focused account-free product and bespoke sharing metadata", async () => {
+test("homepage renders guest job search and bespoke sharing metadata", async () => {
   const html = await htmlFor("/");
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
   const homepageJobs = (html.match(/\/jobs\/job_[a-f0-9]+/g) ?? []).length;
@@ -81,7 +81,7 @@ test("homepage renders the focused account-free product and bespoke sharing meta
   assert.match(html, /https:\/\/timley\.dev\/og\.png/);
   assert.match(html, /<link rel="canonical" href="https:\/\/timley\.dev"\/>/);
   assert.match(html, /<meta property="og:url" content="https:\/\/timley\.dev"\/>/);
-  assert.match(html, /<meta name="theme-color" content="#faf9f5"\/>/);
+  assert.match(html, /<meta name="theme-color" content="#ffffff"\/>/);
   assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"\/>/);
   assert.match(html, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png" sizes="180x180"\/>/);
   const homeJsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1] ?? "null");
@@ -274,8 +274,8 @@ test("the old sources route leaves the UI and saved jobs remain local", async ()
 
   assert.match(saved, /<h1>Application tracker<\/h1>/);
   assert.match(saved, /Add job/);
-  assert.match(saved, /stored only in this browser/i);
-  assert.match(saved, /Your saved list and notes are stored only in this browser/);
+  assert.match(saved, /Your tracker and notes stay in this browser/);
+  assert.ok(saved.includes('href="/account">Back up jobs and searches'));
   assert.match(saved, /<meta name="robots" content="noindex, follow"\/>/);
   assert.match(saved, /<link rel="canonical" href="https:\/\/timley\.dev\/saved"\/>/);
 });
@@ -723,4 +723,32 @@ test("pay guide, filtered results, previews, RSS alerts and API agree on startin
   assert.ok(highlights.latest.length > 0 && highlights.latest.length <= 6);
   assert.equal(highlights.total, 4416);
   assert.equal((await render("/api/internal/refresh-feed", {}, "POST")).status, 403);
+});
+
+test("accounts require same-origin JSON and never accept sessions in the body", async () => {
+  const page = await htmlFor("/account");
+  assert.match(page, /noindex/);
+  assert.match(page, /class="login-link"/);
+  const headers = { "content-type": "application/json", origin: "http://localhost" };
+  const post = (body, h = headers) => render("/api/account", h, "POST", JSON.stringify(body));
+  const guest = await post({ action: "read", session: "a".repeat(72) });
+  assert.equal(guest.status, 200);
+  assert.deepEqual(await guest.json(), { user: null });
+  assert.match(guest.headers.get("cache-control"), /no-store/);
+  assert.equal(guest.headers.get("set-cookie"), null);
+  for (const [body, status, h] of [
+    [{ action: "logout" }, 403, { "content-type": "application/json" }],
+    [{ action: "logout" }, 403, { ...headers, origin: "https://other.example" }],
+    [{ action: "read" }, 415, { ...headers, "content-type": "text/plain" }],
+    [{ action: "delete", session: "a".repeat(72) }, 401],
+    [{ action: "backup" }, 401],
+    [{ action: "register", username: "username", password: "short" }, 400],
+    [{ action: "login", username: "ab", password: "more-than-12-chars" }, 400],
+    [{ action: "recover", username: "abc", password: "more-than-12-chars", recovery: "invalid" }, 400],
+    [{ action: "read", input: "a".repeat(55001) }, 400],
+  ]) {
+    const response = await post(body, h);
+    assert.equal(response.status, status, body.action);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+  }
 });

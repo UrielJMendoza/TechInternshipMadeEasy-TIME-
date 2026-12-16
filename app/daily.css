@@ -27,7 +27,7 @@
 .pick-form legend, .pick-inputs label { font-size: 15px; font-weight: 650; }
 .pick-chips { display: flex; flex-wrap: wrap; margin-top: 9px; gap: 8px; }
 .pick-chips button, .pick-account button { border: 1px solid var(--line-strong); border-radius: 11px; padding: 9px 15px; font-size: 15px; font-weight: 630; min-height: 43px; }
-.pick-chips button:hover, .pick-card:hover, .pick-shortcut:hover { border-color: #eb885c; }
+.pick-chips button:hover, .pick-card:hover, .pick-shortcut:hover { border-color: #4e80ff; }
 .pick-chips button[aria-pressed=true] { color: white; background: var(--action); border-color: var(--action); }
 .pick-inputs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
 .pick-inputs label span { color: var(--quiet); font-weight: 450; }
@@ -63,7 +63,7 @@
 .pick-links { margin-top: 22px; }
 .skip-pick:hover, .pick-links a:hover { color: var(--accent); text-decoration: underline; }
 .pick-empty, .pick-notice { background: var(--surface); padding: 20px; border-radius: 15px; font-size: 15px; line-height: 1.55; color: var(--paper); margin-block: 18px; }
-.pick-notice { position: sticky; bottom: 12px; z-index: 5; box-shadow: 0 5px 18px #38200d12; }
+.pick-notice { position: sticky; bottom: 12px; z-index: 5; box-shadow: 0 5px 18px #1d315712; }
 .pick-empty .apply { margin-top: 14px; }
 .skipped { font-size: 14px; margin-bottom: 15px; }
 @media(max-width: 1020px) {
@@ -126,7 +126,7 @@
   .fill-illustration {
     pointer-events: none; position: absolute; right: 9%; top: 50%; z-index: -1; display: grid; gap: 12px;
     border-radius: 22px; width: 190px; background: white; padding: 28px 22px;
-    transform: translateY(-50%) rotate(9deg); border: 1px solid var(--line); box-shadow: -16px 15px var(--line-strong), 0 16px 45px #38200d1f;
+    transform: translateY(-50%) rotate(9deg); border: 1px solid var(--line); box-shadow: -16px 15px var(--line-strong), 0 16px 45px #1d31571f;
   }
   .fill-intro > p { max-width: 63%; }
   .fill-illustration span { display: flex; align-items: center; gap: 14px; }

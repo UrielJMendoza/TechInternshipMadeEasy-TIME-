@@ -21,7 +21,7 @@ export default function SavedPage() {
       <div className="content-shell saved-shell">
         <section className="tracker-intro">
           <h1>Application tracker</h1>
-          <p><Icon name="lock" size={15} />Your saved list and notes are stored only in this browser.</p>
+          <p><Icon name="lock" size={15} />Your tracker and notes stay in this browser. <a href="/account">Back up jobs and searches</a></p>
         </section>
         <SavedJobs />
       </div>

@@ -1,28 +1,28 @@
 * { box-sizing: border-box; }
 [hidden] { display:none !important; }
-body { margin: 0; width: 360px; padding: 20px; font: 14px/1.5 system-ui,sans-serif; color: #211f1b; background: #faf9f5; }
+body { margin: 0; width: 360px; padding: 20px; font: 14px/1.5 system-ui,sans-serif; color: #101828; background: #ffffff; }
 header, footer, label, .tools { display: flex; align-items: center; gap: 8px; }
-header { font-size: 18px; font-weight: 600; color: #b33710; letter-spacing: -.04em; }
-strong { color: #211f1b; font-size: 22px; }
+header { font-size: 18px; font-weight: 600; color: #214fdb; letter-spacing: -.04em; }
+strong { color: #101828; font-size: 22px; }
 h1 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
 #site { font-size: 13px; margin: 6px 0 17px; }
-p, small { color: #534f49; overflow-wrap: anywhere; }
-#fields { border: 1px solid #e6e1d8; border-radius: 12px; margin-top: 8px; background: white; max-height: 235px; overflow: auto; }
+p, small { color: #45536b; overflow-wrap: anywhere; }
+#fields { border: 1px solid #e2e8f1; border-radius: 12px; margin-top: 8px; background: white; max-height: 235px; overflow: auto; }
 label { gap: 12px; padding: 8px 12px; cursor: pointer; font-size: 13px; font-weight: 620; }
-label + label { border-top: 1px solid #ffebdd; }
-label:hover { background: #f4f1eb; }
-input { width: 17px; height: 17px; flex-shrink: 0; accent-color: #b33710; }
+label + label { border-top: 1px solid #edf3ff; }
+label:hover { background: #f3f6fb; }
+input { width: 17px; height: 17px; flex-shrink: 0; accent-color: #214fdb; }
 small { display: block; font-size: 13px; font-weight: 430; }
-button { width: 100%; background: #211f1b; color: white; padding: 11px; font: inherit; font-weight: 620; border: 0; border-radius: 10px; cursor: pointer; }
-button:hover { background: #b33710; }
+button { width: 100%; background: #101828; color: white; padding: 11px; font: inherit; font-weight: 620; border: 0; border-radius: 10px; cursor: pointer; }
+button:hover { background: #214fdb; }
 button:disabled { opacity: .5; cursor: default; }
 footer, .tools { justify-content: space-between; }
-footer { border-top: 1px solid #e6e1d8; padding-top: 15px; margin-top: 18px; }
-a, #toggle { color: #b33710; font-size: 13px; text-decoration: none; font-weight: 650; }
+footer { border-top: 1px solid #e2e8f1; padding-top: 15px; margin-top: 18px; }
+a, #toggle { color: #214fdb; font-size: 13px; text-decoration: none; font-weight: 650; }
 #toggle { width: auto; background: transparent; padding: 5px; }
 a:hover, #toggle:hover { text-decoration: underline; }
-.outline { color: #b33710; background: white; border: 1px solid #ccc5ba; margin-top: 9px; }
-.outline:hover { background: #f4f1eb; }
-#confirm { border-top: 1px solid #ccc5ba; padding-top: 14px; }
+.outline { color: #214fdb; background: white; border: 1px solid #c9d3e4; margin-top: 9px; }
+.outline:hover { background: #f3f6fb; }
+#confirm { border-top: 1px solid #c9d3e4; padding-top: 14px; }
 #destination { font-weight: 700; }
-header::before { content: ""; height: 21px; width: 21px; background: linear-gradient(150deg, #eb885c, #b33710 60%); clip-path: polygon(0 33%, 100% 0, 73% 96%, 42% 65%, 84% 15%, 33% 57%); }
+header::before { content: ""; height: 25px; width: 25px; background: url("favicon.png") center / contain no-repeat; }

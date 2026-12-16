@@ -1127,3 +1127,17 @@ test("the guide uses each visible starting rate once and filters by that same lo
   const changed = { ...snapshot, jobs: jobs.map((job, i) => i === 1 ? { ...job, compensation: "$75/hr" } : job) };
   assert.throws(() => queryJobs(filter, { snapshot: changed, cursor: a.nextCursor }), InvalidCursorError);
 });
+
+test("account backups retain only bounded, canonical search filters and public IDs", async () => {
+  const { backup, validName } = await loadTypeScriptModule("../supabase/functions/timley-account/account-data.ts");
+  for (const name of ["bob", "tim_2027", "a".repeat(30)]) assert.ok(validName(name));
+  for (const name of ["12a", "ab", "a".repeat(31), "a.b", "a@b.org", null, ["bob"]]) assert.ok(!validName(name));
+  const lib = { ids: ["job_81ac"], searches: ["q=New+York&pay=listed"] };
+  assert.deepEqual(backup({ ...lib, notes: "private", ids: [...lib.ids, ...lib.ids] }), lib);
+  for (const ids of [["personal_81ac"], ["https://example.org"], Array(101).fill("job_a"), [null]]) {
+    assert.equal(backup({ ...lib, ids }), null);
+  }
+  for (const searches of [[""], ["?q=test"], ["note=private"], ["q=x&apply=y"], Array(13).fill("q=engineer")]) {
+    assert.equal(backup({ ...lib, searches }), null);
+  }
+});

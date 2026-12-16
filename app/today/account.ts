@@ -16,7 +16,7 @@ export async function authenticate(action: "login" | "register", prefs: Preferen
       !PublicKeyCredential.prototype.toJSON) {
     throw new Error("Passkeys need a recent browser. You can still save your picks on this device.");
   }
-  if (location.origin !== "https://timley.dev") throw new Error("Passkeys are available on https://timley.dev/today.");
+  if (location.origin !== "https://timley.dev") throw new Error("Passkeys are available on https://timley.dev/account.");
   const { options } = await account("begin-" + action);
   const result = action === "register"
     ? await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options) })

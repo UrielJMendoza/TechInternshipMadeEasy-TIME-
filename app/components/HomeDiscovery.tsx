@@ -44,7 +44,6 @@ export function HomeDiscovery({ initial }: { initial: Highlights }) {
         </div>
       </section>
 
-      <PayStrip data={data} />
       <div className="content-shell shortcuts">
         <FollowUps compact />
         <SavedSearches compact />
@@ -53,6 +52,7 @@ export function HomeDiscovery({ initial }: { initial: Highlights }) {
       <HomeFeed latest={latest} through={data.through} update={
         <FeedUpdate<Highlights> url="/api/jobs/highlights?view=home" time={data} apply={setData} />
       } />
+      <PayStrip data={data} />
     </>
   );
 }

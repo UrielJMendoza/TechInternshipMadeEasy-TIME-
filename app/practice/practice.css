@@ -70,7 +70,7 @@
   border-radius: 16px;
   background: #ffffff;
   border: 1px solid var(--line);
-  box-shadow: 0 12px 28px #38200d14;
+  box-shadow: 0 12px 28px #1d315714;
   padding: 16px;
   display: grid;
   align-content: center;
@@ -98,7 +98,7 @@
   background: linear-gradient(150deg, #ffa46e 25%, #ff6634 65%, #c24016);
   clip-path: polygon(0 33%, 100% 0, 73% 96%, 42% 65%, 84% 15%, 33% 57%);
   transform: rotate(-6deg);
-  filter: drop-shadow(0 8px 16px #ed4d1a30);
+  filter: drop-shadow(0 8px 16px #265af530);
 }
 
 /* Main workspace surface */
@@ -319,7 +319,7 @@
 }
 
 .practice-chip:hover {
-  border-color: #eb885c;
+  border-color: #4e80ff;
   background: var(--surface-hover);
 }
 
@@ -379,7 +379,7 @@
 }
 
 .practice-step:hover {
-  border-color: #eb885c;
+  border-color: #4e80ff;
 }
 
 .practice-step[aria-current="step"] {
@@ -547,7 +547,7 @@
 }
 
 .practice-timer-btn:hover {
-  border-color: #eb885c;
+  border-color: #4e80ff;
   background: var(--surface);
 }
 
@@ -574,7 +574,7 @@
   padding: 10px 12px;
   border-radius: 10px;
   background: #fff6e8;
-  border: 1px solid #f0d7b1;
+  border: 1px solid #c1d1fd;
   color: #743a12;
   font-size: 14px;
   line-height: 1.45;
@@ -595,7 +595,7 @@
 }
 
 .practice-star-field.is-target {
-  border-color: #eb885c;
+  border-color: #4e80ff;
   background: var(--surface-hover);
 }
 
@@ -644,8 +644,8 @@
 }
 
 .practice-star-pill.is-missing {
-  border-color: #f0d7b1;
-  background: #fffaf1;
+  border-color: #c1d1fd;
+  background: #f7faff;
 }
 
 .practice-star-pill.is-missing span {

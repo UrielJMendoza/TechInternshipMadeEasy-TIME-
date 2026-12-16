@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useSession } from "../account/session";
 import { Icon } from "./Icon";
 import { useSavedJobs } from "./saved-store";
 
@@ -18,9 +19,10 @@ const tools = [
   { href: "/practice", label: "Interview practice", id: "practice", icon: "chat", hint: "Rehearse an answer and refine it" },
 ] as const;
 
-type Page = (typeof pages)[number]["id"] | (typeof tools)[number]["id"] | "alerts";
+type Page = (typeof pages)[number]["id"] | (typeof tools)[number]["id"] | "alerts" | "account";
 
 export function SiteHeader({ active }: { active?: Page }) {
+  const { session } = useSession();
   const count = useSavedJobs().length;
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -73,6 +75,8 @@ export function SiteHeader({ active }: { active?: Page }) {
         <a className="alert-link" href="/alerts" aria-current={active === "alerts" ? "page" : undefined} aria-label="Job alerts">
           <Icon name="bell" size={19} /><span>Job alerts</span>
         </a>
+        <a href="/account" aria-current={active === "account" ? "page" : undefined}
+          className="login-link">{session?.user ? <><Icon name="user" size={17} />My account</> : "Log in"}</a>
       </div>
     </header>
   );

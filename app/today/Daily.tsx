@@ -10,7 +10,7 @@ import type { JobCardData } from "@/app/components/job-types";
 import { fields, preferences, type Preferences } from "@/supabase/functions/matches/preferences";
 import { matchQuery, dailyPicks } from "@/lib/daily-picks";
 import { localDay } from "@/lib/follow-up";
-import { account, authenticate } from "./account";
+import { account } from "./account";
 
 const initial: Preferences = { field: "all", role: "internship", remote: false, location: "", keyword: "" };
 const storage = "timley:daily:v1";
@@ -45,7 +45,6 @@ function Workspace() {
   const [editing, setEditing] = useState(!active);
   const [signed, setSigned] = useState(false);
   const [busy, setBusy] = useState(true);
-  const [confirm, setConfirm] = useState(false);
   const [notice, setNotice] = useState("");
   const [filterNotice, setFilterNotice] = useState("");
   const jobs = useSavedJobs();
@@ -67,32 +66,25 @@ function Workspace() {
       const day = localDay(new Date());
       setSkipped(prev => prev.day === day ? prev : readSkipped());
     }, 60000);
-    return () => { live = false; clearInterval(timer); };
+    const changed = (e: StorageEvent) => {
+      if (e.key === "timley:account-changed") window.location.reload();
+    };
+    window.addEventListener("storage", changed);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener("storage", changed);
+    };
   }, []);
 
-  async function update(action: "register" | "login" | "logout" | "delete" | "save") {
+  async function update() {
     if (busy) return;
     setBusy(true);
     setNotice("");
     setFilterNotice("");
     try {
-      if (action === "logout" || action === "delete") {
-        await account(action);
-        setConfirm(false);
-        setSigned(false);
-        const local = readLocal();
-        setActive(local);
-        setDraft(local ?? initial);
-        setEditing(!local);
-        setNotice(action === "delete" ? "Account deleted. Remove the passkey in your password manager." : "Signed out. Your browser’s own saves stay here.");
-        return;
-      }
-      let next = preferences(draft)!;
-      if (action !== "save") {
-        next = await authenticate(action, editing ? next : active ?? next);
-        setSigned(true);
-        setNotice(action === "register" ? "Passkey created. Your preferences are synced." : "Signed in. Your preferences are ready.");
-      } else if (signed) {
+      const next = preferences(draft)!;
+      if (signed) {
         await account("save", next);
         setNotice("Search preferences synced.");
       } else {
@@ -103,15 +95,14 @@ function Workspace() {
       setDraft(next);
       setEditing(false);
     } catch (error) {
-      const show = action === "save" ? setFilterNotice : setNotice;
-      show(error instanceof DOMException ? "Sign-in didn’t finish. Try again or continue without signing in." :
+      setFilterNotice(error instanceof DOMException ? "Sign-in didn’t finish. Try again or continue without signing in." :
         error instanceof Error ? error.message : "Please try again.");
     } finally { setBusy(false); }
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    void update("save");
+    void update();
   }
 
   function skip(ids: string[]) {
@@ -124,7 +115,7 @@ function Workspace() {
   const query = active ? matchQuery(active) : "";
   const [batch, setBatch] = useState(0);
   return <div className="pick-layout">
-    <a className="account-shortcut" href="#sign-in"><Icon name="lock" size={15} />{signed ? "Passkey settings" : "Sign in or create a passkey"} <Icon name="arrow" size={16} /></a>
+    <a className="account-shortcut" href="/account"><Icon name="lock" size={15} />{signed ? "My account" : "Log in or create account"} <Icon name="arrow" size={16} /></a>
     <div className="pick-main">
       {filterNotice && <p role="status" className="pick-notice">{filterNotice}</p>}
       {editing ? <form className="pick-form" onSubmit={submit}>
@@ -153,7 +144,7 @@ function Workspace() {
         <div className="pick-row"><button className="apply" disabled={busy}>Show my picks <Icon name="arrow" /></button>
           {active && <button className="text-link" type="button" disabled={busy} onClick={() => { setDraft(active); setEditing(false); }}>Cancel</button>}
         </div>
-        <p>{signed ? "Changes sync to your passkey account." : "Filters stay in this browser. No sign-in needed."}</p>
+        <p>{signed ? "Changes sync to your account." : "Filters stay in this browser. No sign-in needed."}</p>
       </form> : active && <>
         <div className="pick-row pick-summary">
           <h2>{[fields[active.field], active.role === "internship" ? "Internships" : active.role === "new-grad" ? "New grad" : "Both levels", active.keyword, active.location, active.remote ? "Remote" : ""].filter(Boolean).join(" · ")}</h2>
@@ -174,18 +165,8 @@ function Workspace() {
         <Icon name="lock" size={23} />
         {notice && <p role="status" className="pick-notice">{notice}</p>}
         <h2>{signed ? "Signed in" : "Take your filters with you"}</h2>
-        <p>{signed ? "Your filters sync when you open this page." : "Use a passkey to sync your filters across devices. Sign in with your PIN, face or fingerprint."} Jobs, skips, notes and autofill stay in this browser.</p>
-        {signed ? confirm ? <>
-          <p>Delete your synced filters and sign out on all devices?</p>
-          <button type="button" disabled={busy} onClick={() => update("delete")}>Yes, delete account</button>
-          <button type="button" onClick={() => setConfirm(false)}>Cancel</button>
-        </> : <>
-          <button type="button" disabled={busy} onClick={() => update("logout")}>Sign out</button>
-          <button type="button" disabled={busy} onClick={() => setConfirm(true)}>Delete account</button>
-        </> : <>
-          <button type="button" disabled={busy} onClick={() => update("login")}>Sign in with a passkey</button>
-          <button type="button" disabled={busy} onClick={() => update("register")}>Create a passkey</button>
-        </>}
+        <p>{signed ? "Your filters sync when you open this page." : "Use a username and password or a passkey to sync your daily picks."}</p>
+        <a className="member-shortcut" href="/account">{signed ? "Manage account" : "Log in or sign up"} <Icon name="arrow" size={16} /></a>
       </section>
       <a className="pick-shortcut" href="/inbox"><Icon name="bell" /> New since last check <Icon name="arrow" /></a>
       <a className="pick-shortcut" href="/saved"><Icon name="bookmark" /> My jobs ({jobs.length}) <Icon name="arrow" /></a>

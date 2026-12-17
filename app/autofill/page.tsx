@@ -19,14 +19,8 @@ export default function AutofillPage() {
       <JsonLd data={breadcrumbJsonLd([{ name: "Timley", path: "/" }, { name: "Application autofill", path: "/autofill" }])} />
       <SiteHeader active="autofill" />
       <section className="page-intro tool-intro fill-intro">
-        <div className="fill-illustration" aria-hidden="true">
-          <span><Icon name="check" /><i /></span>
-          <span><Icon name="check" /><i /></span>
-          <span><Icon name="check" /><i /></span>
-          <b><Icon name="sparkle" size={35} /></b>
-        </div>
         <h1>Job application autofill</h1>
-        <p>Paste your résumé once. Fill matching fields, find missing answers and track the job from Chrome.</p>
+        <p>Save your details here, then use the Chrome extension to fill out application forms.</p>
         <div className="pick-row">
           <a className="apply" download href="/timley-autofill.zip">Download extension (.zip) <span aria-hidden="true">↓</span></a>
           <a className="text-link" href="#setup">Install in Chrome</a>

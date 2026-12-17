@@ -26,25 +26,8 @@ export default async function PracticePage({ searchParams }: { searchParams: Pro
       <SiteHeader active="practice" />
       <div className="content-shell practice-shell">
         <section className="practice-hero">
-          <div className="practice-hero-copy">
-            <span className="practice-eyebrow">
-              <span className="practice-plane-mark" aria-hidden="true" />
-              Interview prep
-            </span>
-            <h1>Interview practice room</h1>
-            <p>
-              Practice a real answer in ten minutes, see one clear way to strengthen it, try again, and leave with notes you can reuse.
-            </p>
-          </div>
-          <div className="practice-hero-art" aria-hidden="true">
-            <div className="art-card">
-              <span className="art-line" />
-              <span className="art-line short" />
-              <span className="art-line" />
-              <span className="art-line short" />
-            </div>
-            <span className="art-plane" />
-          </div>
+          <h1>Interview practice room</h1>
+          <p>Pick a role, practice answering three questions and save your notes.</p>
         </section>
 
         <PracticeRoom

@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 164" fill="#fff" stroke="#29559a" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+  <title>The quad</title>
+  <defs>
+    <pattern id="shade" patternUnits="userSpaceOnUse" width="3" height="4">
+      <path d="M0 4 3 0" stroke-width=".8"/>
+    </pattern>
+    <pattern id="slate" patternUnits="userSpaceOnUse" width="5" height="3">
+      <path d="M0 2.5h5M2 0v2" stroke-width=".7"/>
+    </pattern>
+    <g id="sash">
+      <path d="M0 12V0h6v12z" fill="#29559a"/>
+      <path d="M3 1v10M0 5h6" stroke="white" stroke-width=".85"/>
+      <path d="M-1 13h8M-1-2h8" stroke-width="1"/>
+    </g>
+    <g id="bay">
+      <use href="#sash"/><use href="#sash" y="21"/><use href="#sash" y="42"/>
+    </g>
+    <g id="hall">
+      <path d="M0 0h117v60H0z"/>
+      <path d="M0 0h117v6H0zM0 23h117M0 44h117" fill="url(#shade)"/>
+      <use href="#bay" x="8" y="9"/><use href="#bay" x="24" y="9"/><use href="#bay" x="40" y="9"/>
+      <use href="#bay" x="56" y="9"/><use href="#bay" x="72" y="9"/><use href="#bay" x="88" y="9"/>
+      <use href="#bay" x="104" y="9"/>
+    </g>
+    <g id="chimney">
+      <path d="M0 20V2h6v18M-1 2V0h8v2Z"/>
+      <path d="M4 4v12M0 7h2M0 10h2" stroke-width=".8"/>
+    </g>
+    <g id="elm">
+      <path d="M-3 62 0 31M2 61l-2-19"/>
+      <path d="M-14 44q-9 1-7-7-7-5-1-10-4-8 4-10-1-5 5-6-1-7 6-7 4-7 9-3 7-3 9 3 8 0 6 8 8 2 5 8 6 6 0 10 4 6-2 8 0 7-8 6Q5 50 0 45q-8 6-14-1Z"/>
+      <path d="M-21 37q11 2 12-5 6 2 7-3 9 3 11-4 6 0 4-5 8 1 4-8 8 2 5 8 6 6 0 10 4 6-2 8 0 7-8 6Q5 50 0 45q-8 6-14-1-9 1-7-7Z" fill="url(#shade)" stroke-width=".7"/>
+      <path d="M-14 23q0-5 4-4-2-6 5-5M-18 30q2-4 6-2m6-4q5 1 7-5m2-7q3 2 6-1M15 34l3-3M-14 41l3-2m15 3 6-6-4 6m-5-10 4-4" fill="none" stroke-width="1"/>
+      <path d="M0 57v-22m0 6-9-9m8 15 12-17M0 38l-3-8m8 9 10-5" fill="none"/>
+    </g>
+    <g id="poplar">
+      <path d="M0 64v-7c-9-1-10-14-7-19-2-7 1-20 4-23C-4 10-1 0 0 0s3 10 3 16q5 8 4 19 5 16-7 22"/>
+      <path d="M0 54q8-5 5-18L4 25 2 39l-2-22Z" fill="url(#shade)" stroke-width=".9"/>
+      <path d="M0 55l-4-10m4 2 4-7m-4 0-3-7" fill="none"/>
+    </g>
+    <g id="portico">
+      <path d="M0 6v39h64V6Z" fill="url(#shade)"/>
+      <path d="M24 46V25a8 8 0 0 1 16 0v21" fill="#29559a"/>
+      <path d="M25 28h14m-7-9v28" stroke="#fff"/>
+      <path id="pillar" d="M2 45V12H1V9h8v3H8v33h1v2H1v-2Zm4-32v31"/>
+      <use href="#pillar" x="11"/><use href="#pillar" x="43"/><use href="#pillar" x="54"/>
+      <path d="M-2 8V3h68v5zM-4 3l36-18L68 3Z"/>
+      <path d="m5 1 27-13L59 1Z" fill="url(#slate)"/>
+      <circle cx="32" cy="-4" r="4"/>
+      <path d="M0 47h64v3H0zM-3 50h70v4H-3z"/>
+    </g>
+  </defs>
+  <g fill="none" stroke-width="1.5">
+    <path d="M96 44q6 0 9 5 3-8 10-8m-40-6q5 0 8 3 2-5 6-6m42 23q4 0 6 4 3-5 8-5M338 32q5-2 10 3 1-6 9-8m-24 19q4 0 6 3 2-5 7-5"/>
+  </g>
+  <g opacity=".62">
+    <use href="#poplar" x="79" y="89"/><use href="#elm" x="103" y="100"/><use href="#poplar" x="94" y="84"/>
+    <use href="#elm" x="357" y="94"/><use href="#poplar" x="382" y="76"/>
+    <use href="#elm" x="399" y="104"/><use href="#poplar" x="422" y="97"/>
+    <path d="M20 156h427m-389-5h43m286-4h59M57 89h39M43 94h31m320-23h34m-16-4h27" stroke-width=".8"/>
+  </g>
+  <!-- West and east wings -->
+  <path d="M108 116l14-18h234l14 18Z" fill="url(#slate)"/>
+  <use href="#hall" x="109" y="116"/><use href="#hall" x="252" y="116"/>
+  <use href="#chimney" x="137" y="85"/><use href="#chimney" x="335" y="85"/>
+  <path d="M132 109h214l-14-26H149Z" fill="url(#slate)"/>
+  <use href="#hall" x="135" y="109"/><use href="#hall" x="228" y="109"/>
+  <path d="M132 109h215v4H132z"/>
+  <!-- Belfry and clock -->
+  <path d="M230 89V61h26v28M226 61l17-24 17 24z" fill="url(#shade)"/>
+  <path d="M229 63V44l14-12 14 12v19zM226 44l17-14 17 14z"/>
+  <path d="M231 32q9-4 12-24 3 20 12 24z" fill="#29559a"/>
+  <path d="M243 10V3m-4 3h8m-15 27h22v4h-22Z"/>
+  <path d="M233 60V49q2-6 4 0v11zm8 0V49q2-6 4 0v11zm8 0V49q2-6 4 0v11Z" fill="#29559a"/>
+  <path d="M224 62h38v4h-38zM227 66v43h32V66Z"/>
+  <path d="M226 69h34m-30 2v25m26-25v24m-22-24h18v20h-18Z" fill="url(#shade)"/>
+  <circle cx="243" cy="81" r="9.5"/>
+  <path d="M243 75v6l5 2M243 88v1m-8-8h1m14 0h1" fill="none"/>
+  <path d="M202 118V99h82v19" fill="url(#shade)"/>
+  <use href="#portico" x="211" y="112"/>
+  <use href="#elm" x="165" y="106"/><use href="#poplar" x="192" y="89"/>
+  <use href="#poplar" x="296" y="96"/><use href="#elm" x="321" y="109"/>
+  <use href="#elm" transform="translate(77 115) scale(.84)"/>
+  <use href="#elm" transform="translate(113 88) scale(1.35)"/>
+  <use href="#elm" transform="translate(368 81) scale(1.38)"/>
+  <use href="#elm" transform="translate(406 111) scale(.97)"/>
+  <use href="#poplar" transform="translate(53 110) scale(.85)"/>
+  <use href="#poplar" transform="translate(440 123) scale(.68)"/>
+  <g fill="none" stroke-width="1.1">
+    <path d="M0 163h478m-444-4h37m36-1h34m42 1h25m69 0h60m51 0h26m11-1h35M68 154h17m5 1h29m58 0h18m98 0h14m51-2h16m30 2h17"/>
+    <path d="m17 162-3-4 4 2 2-5 1 6 6-4m15 4-4-6m6 7 1-5m50 4-2-6 4 4 4-6m33 10-3-6 5 4 6-6m208 7-5-6 6 4 1-5m26 7-2-5 5 2 2-7 2 7 4-3m63 6 3-4 2 3 5-6"/>
+  </g>
+</svg>

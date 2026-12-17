@@ -31,22 +31,22 @@ export default async function Home() {
       <PopularCompanyRail companies={popularCompanies} />
 
       <section className="content-shell student-tools" aria-labelledby="next-step">
-        <h2 id="next-step">What’s next?</h2>
+        <h2 id="next-step">Job search tools</h2>
         <div>
           <a href="/today">
             <span><Icon name="sun" size={24} /></span>
-            <h3>Get my daily picks <Icon name="arrow" /></h3>
-            <p>Choose a field and location to review five jobs at a time.</p>
+            <h3>Daily picks <Icon name="arrow" /></h3>
+            <p>Review five jobs in your field.</p>
           </a>
           <a href="/resume-match">
             <span><Icon name="document" size={24} /></span>
-            <h3>Match my résumé <Icon name="arrow" /></h3>
-            <p>Compare skills with a posting and edit your strongest examples.</p>
+            <h3>Résumé check <Icon name="arrow" /></h3>
+            <p>See which skills from a posting are on your résumé.</p>
           </a>
           <a href="/practice">
             <span><Icon name="chat" size={24} /></span>
-            <h3>Practice an interview <Icon name="arrow" /></h3>
-            <p>Rehearse three answers and take your notes with you.</p>
+            <h3>Interview practice <Icon name="arrow" /></h3>
+            <p>Practice three questions and save your notes.</p>
           </a>
         </div>
       </section>

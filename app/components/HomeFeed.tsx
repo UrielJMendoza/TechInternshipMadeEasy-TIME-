@@ -29,6 +29,11 @@ export function HomeFeed({ latest, through, update }: { latest: JobCardData[]; t
   const returnTo = query ? href : "/";
   const { showPreview, dialog } = useJobPreview(cards ?? [], returnTo);
 
+  function select(field: typeof fields[number]) {
+    setSelected(field);
+    setFailed("");
+  }
+
   useEffect(() => {
     if (!busy) return;
     const controller = new AbortController();
@@ -63,14 +68,17 @@ export function HomeFeed({ latest, through, update }: { latest: JobCardData[]; t
         <a href={href}>{query && preview ? "View all " + preview.total.toLocaleString("en-US") : "Browse all jobs"} <Icon name="arrow" /></a>
       </div>
       <nav className="field-links" aria-label="Preview jobs by field">
+        <select value={query} aria-label="Filter newest listings"
+          onChange={event => select(fields.find(field => field.query === event.target.value) ?? fields[0])}>
+          {fields.map(field => <option key={field.label} value={field.query}>{field.label}</option>)}
+        </select>
         {fields.map(field => (
           <a key={field.label} href={field.query ? "/jobs?" + field.query : "/jobs"}
             aria-current={selected === field ? "true" : undefined}
             onClick={event => {
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               event.preventDefault();
-              setSelected(field);
-              setFailed("");
+              select(field);
             }}>{field.label}</a>
         ))}
         <a href="/internships">More fields <Icon name="arrow" size={15} /></a>

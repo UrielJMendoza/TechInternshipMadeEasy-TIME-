@@ -113,7 +113,7 @@ export function Recency({
   const semanticKind = kind === "posted"
     ? "Posted"
     : kind === "reported"
-      ? "Source reports"
+      ? "Reported"
       : "Found by Timley";
   const visibleLabel = `${semanticKind} ${displayLabel.toLowerCase()}`;
   const dateTime = timestamp && Number.isFinite(Date.parse(timestamp)) ? timestamp : undefined;

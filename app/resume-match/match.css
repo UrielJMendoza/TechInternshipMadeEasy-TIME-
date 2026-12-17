@@ -1,17 +1,6 @@
 .match-shell { max-width: 1040px; padding: clamp(18px,3.3vw,42px) 0 64px; }
-.match-hero { display: flex; align-items: center; gap: 24px; justify-content: space-between; padding: clamp(25px,4vw,48px); background: var(--cream); border-radius: 24px; overflow: hidden; }
-.match-hero > div:first-child { max-width: 580px; }
-.match-hero > div:first-child span, .match-bar p, .match-choice { display: flex; align-items: center; gap: 7px; }
-.match-hero > div:first-child span { font-weight: 690; font-size: 15px; color: #145952; }
-.match-hero h1 { margin: 10px 0; font-size: clamp(36px,5vw,60px); letter-spacing: -.06em; font-weight: 790; line-height: 1.04; }
+.match-bar p, .match-choice { display: flex; align-items: center; gap: 7px; }
 .match-shell p, .match-shell li { color: var(--quiet); font-size: 16px; line-height: 1.55; }
-.match-hero p { font-size: clamp(16px,1.6vw,19px); }
-.match-art { width: 245px; flex: none; height: 150px; position: relative; }
-.match-art i { display: block; position: absolute; inset: 4px auto 0 10px; width: 113px; background: linear-gradient(135deg,#ff9961,#f14b1c); transform: rotate(-14deg); border-radius: 13px; box-shadow: 0 10px 22px #265af51f; }
-.match-art i:nth-child(2) { left: 88px; transform: rotate(12deg); background: white; top: -6px; }
-.match-art i::before { content: ""; display: block; width: 65%; margin: 30px 0 0 17px; height: 7px; border-radius: 6px; background: var(--line); box-shadow: 0 20px var(--line), 0 40px var(--line), 0 60px var(--line); }
-.match-art span { position: absolute; bottom: -6px; right: 20px; display: grid; place-items: center; background: #54dcb5; color: var(--paper); width: 60px; height: 60px; border-radius: 50%; transform: rotate(-8deg); }
-.match-art svg { stroke-width: 3; }
 .match-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .match-bar p { font-size: 15px; }
 .match-bar svg { flex-shrink: 0; }
@@ -51,7 +40,6 @@
 .match-results .match-actions { justify-content: flex-start; gap: 19px; }
 .match-shell [aria-live]:empty { display: none; }
 @media (max-width: 790px) {
- .match-art { display: none; }
  .match-columns { grid-template-columns: minmax(0,1fr); }
  .match-editor textarea { height: 150px; }
  .match-shell .apply { width: 100%; }

@@ -86,7 +86,7 @@ function Editor() {
       <p>All fields are optional. Your profile stays in this browser. Use a personal device.</p>
       <div className="resume-import">
         {!pasting ? <button className="text-link" type="button" onClick={() => { setPasting(true); setConfirm(false); }}>
-          <Icon name="sparkle" /> Paste résumé to fill blanks
+          <Icon name="form" /> Paste résumé to fill blanks
         </button> : <>
           <label htmlFor="resume">Paste your résumé text</label>
           <p>Read locally and discarded after use. Check the suggested details before saving.</p>

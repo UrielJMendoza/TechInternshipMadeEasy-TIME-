@@ -30,7 +30,7 @@ export function PayStrip({ data }: { data: PaySummary }) {
     </div>
     <RateTile unit="hour" band={data.hour} />
     <RateTile unit="year" band={data.year} />
-    <a href="/pay" className="pay-guide-link">Explore pay <Icon name="arrow" /></a>
+    <a href="/pay" className="pay-guide-link">Pay guide <Icon name="arrow" /></a>
   </section>;
 }
 
@@ -80,8 +80,8 @@ export function PayGuide({ initial, level }: { initial: PaySummary; level: JobLe
   const roles = [["all", "All roles"], ["internship", "Internships"], ["new-grad", "New grad"]];
   return <div className="content-shell pay-guide">
     <div className="pay-banner">
-      <h1>What do jobs <em>pay?</em></h1>
-      <p>Compare starting pay and see what you could earn.</p>
+      <h1>Starting pay</h1>
+      <p>Compare posted rates or calculate your earnings for the summer.</p>
     </div>
     <div className="pay-toolbar">
       <nav aria-label="Role level">

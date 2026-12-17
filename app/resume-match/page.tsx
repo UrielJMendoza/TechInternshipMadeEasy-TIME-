@@ -1,6 +1,5 @@
 import { SiteHeader } from "@/app/components/SiteHeader";
 import { SiteFooter } from "@/app/components/SiteFooter";
-import { Icon } from "@/app/components/Icon";
 import { pageMetadata } from "@/lib/site";
 import { getPublicJobsByIds, getPublicJobsSnapshot } from "@/lib/jobs/live";
 import { Match } from "./Match";
@@ -21,14 +20,8 @@ export default async function ResumeMatch({ searchParams }: { searchParams: Prom
     <SiteHeader active="match" />
     <div className="content-shell match-shell">
       <section className="match-hero">
-        <div>
-          <span><Icon name="sparkle" /> Application prep</span>
-          <h1>Résumé match</h1>
-          <p>See which skills appear in both texts, refine your strongest examples and practice for the interview.</p>
-        </div>
-        <div className="match-art" aria-hidden="true">
-          <i /><i /><span><Icon name="check" size={34} /></span>
-        </div>
+        <h1>Résumé match</h1>
+        <p>Paste your résumé and a job description to compare the skills they mention.</p>
       </section>
       <Match role={listing ? listing.title + " at " + listing.company : ""}
         description={listing ? [listing.summary, ...(listing.requirements ?? [])].filter(Boolean).join("\n").slice(0,30000) : ""}

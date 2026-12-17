@@ -131,7 +131,7 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
               <p>{job.summary ?? "Open the employer’s listing for the full description, qualifications and application deadline."}</p>
               {job.requirements?.length ? <><h2>From the employer’s requirements</h2><ul>{job.requirements.map(requirement=><li key={requirement}>{requirement}</li>)}</ul></> : null}
               <a className="autofill-tip" href="/autofill" target="_blank" rel="noopener noreferrer">
-                <Icon name="sparkle" size={24} />
+                <Icon name="form" size={24} />
                 <span><strong>Set up application autofill</strong>Reuse your contact info, links and education. Review and submit on the employer’s site.</span>
                 <Icon name="outbound" />
               </a>

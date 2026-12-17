@@ -112,7 +112,7 @@ function JobPreview({ jobs, index, select, returnTo }: {
           <nav aria-label="Application tools">
             <a href={"/resume-match" + context}><Icon name="document" />Match my résumé <Icon name="arrow" /></a>
             <a href={"/practice" + context}><Icon name="chat" />Practice an interview <Icon name="arrow" /></a>
-            <a href="/autofill"><Icon name="sparkle" />Set up application autofill <Icon name="arrow" /></a>
+            <a href="/autofill"><Icon name="form" />Set up application autofill <Icon name="arrow" /></a>
           </nav>
         </div>
         <div className="preview-footer" key={"actions-" + job.id}>

@@ -12,7 +12,7 @@
   align-items: center;
   gap: clamp(14px, 2.3vw, 38px);
   padding: 21px clamp(20px, 2.3vw, 36px);
-  border-radius: 22px;
+  border-radius: 10px;
   background: #101e3e;
   color: white;
 }
@@ -38,7 +38,7 @@
 .rate-tile > svg { fill: #689dff; grid-column: 2; grid-row: 1/3; transform: scaleX(-1); }
 .rate-tile:nth-child(3) > svg { fill: #bdd9ff; }
 .pay-guide-link {
-  background: #bdd9ff; border-radius: 32px;
+  background: #bdd9ff; border-radius: 8px;
   padding-inline: 21px; min-height: 45px; color: #101e3e;
 }
 .pay-guide-link:hover { background: #ffffff; }
@@ -51,16 +51,17 @@
 .feed-update:enabled:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .feed-update:disabled { cursor: default; }
 .jobs-shell .filters-panel {
-  background: linear-gradient(100deg, #f3f7ff, #fafcff88), url("/sky.webp") center / cover;
+  background: #f7f8fa;
+  border-radius: 11px;
   padding-bottom: 20px;
   border-color: var(--line);
 }
 .filters-panel h1 { letter-spacing: -.055em; }
-.filters-panel .level-tabs { width: fit-content; border-radius: 32px; padding: 4px; background: #ffffffc4; }
+.filters-panel .level-tabs { width: fit-content; border-radius: 8px; padding: 4px; background: #ffffffc4; }
 .filters-panel .filter-form { border: 1px solid #d8e1ef; box-shadow: 0 4px 12px #1842840b; }
 .pay-controls { margin-top: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pay-controls label, .pay-controls a {
-  display: inline-flex; align-items: center; gap: 5px; border-radius: 30px;
+  display: inline-flex; align-items: center; gap: 5px; border-radius: 8px;
   padding-inline: 14px; color: var(--accent); background: white; font-weight: 650;
   font-size: 14px; border: 1px solid #d6e0f4;
 }
@@ -72,12 +73,12 @@
 .jobs-shell .results-heading p { margin: 0; }
 .jobs-shell .job-list { background: transparent; border: 0; border-radius: 0; overflow: visible; }
 .jobs-shell .company-job-group {
-  background: white; border-radius: 18px; border: 1px solid var(--line);
-  box-shadow: 0 2px 0 #eaf0f9; margin-bottom: 14px;
+  background: white; border-radius: 9px; border: 1px solid var(--line);
+  margin-bottom: 14px;
 }
-.jobs-shell .company-group-heading { background: #f7f9fc; border-radius: 18px 18px 0 0; border-top: 0; }
-.jobs-shell .company-group-heading:has([aria-expanded=false]) { border-radius: 18px; border-bottom: 0; }
-.jobs-shell .job-card:last-child { border-radius: 0 0 18px 18px; }
+.jobs-shell .company-group-heading { background: #f7f9fc; border-radius: 9px 9px 0 0; border-top: 0; }
+.jobs-shell .company-group-heading:has([aria-expanded=false]) { border-radius: 9px; border-bottom: 0; }
+.jobs-shell .job-card:last-child { border-radius: 0 0 9px 9px; }
 .jobs-shell .company-job-group:focus-within, .jobs-shell .company-job-group:hover { border-color: #b7cbf6; }
 .jobs-shell .job-primary h3 { font-size: clamp(17px, 1.4vw, 20px); line-height: 1.28; letter-spacing: -.025em; }
 .job-facts > :nth-child(4) { grid-column: 1 / -1; }
@@ -87,11 +88,10 @@
 }
 .pay-banner {
   padding: clamp(26px, 3vw, 48px);
-  background: linear-gradient(100deg,#f0f6ff,#f0f6ff22), url("/sky.webp") center / cover;
-  border-radius: 25px; margin-top: 22px;
+  background: #f7f8fa;
+  border-radius: 10px; margin-top: 22px;
 }
-.pay-banner h1 { font-size: clamp(38px,5vw,70px); line-height: 1.1; font-weight: 760; letter-spacing: -.06em; }
-.pay-banner em { color: var(--accent); font: italic 490 1em var(--display); }
+.pay-banner h1 { font-size: clamp(32px,4vw,49px); line-height: 1.1; font-weight: 760; letter-spacing: -.06em; }
 .pay-banner p { font-size: clamp(16px,1.6vw,21px); margin-top: 6px; }
 .pay-toolbar, .pay-toolbar nav, .pay-switch { display: flex; align-items: center; gap: 6px; }
 .pay-toolbar { justify-content: space-between; flex-wrap: wrap; margin: 19px 0; }
@@ -171,9 +171,9 @@
   .pay-controls a { min-height: 40px; }
   .pay-controls select { min-height: 38px; }
   .pay-banner h1 { font-size: clamp(28px,6.7vw,45px); }
-  .pay-banner p { text-wrap: balance; max-width: 78%; }
+  .pay-banner p { text-wrap: balance; max-width: 100%; }
   .listing-heading { display: block; }
-  .pay-strip { margin-top: 16px; padding: 16px; border-radius: 18px; }
+  .pay-strip { margin-top: 16px; padding: 16px; border-radius: 9px; }
 }
 @media (max-width: 580px) {
   .pay-strip { gap: 10px 14px; grid-template-columns: 1.1fr 1fr; }
@@ -188,7 +188,7 @@
   .rate-tile strong { font-size: 22px; }
   .pay-toolbar { margin: 14px 0 8px; }
   .pay-toolbar a { font-size: 14px; padding: 0 14px; }
-  .pay-columns > section, .pay-banner { border-radius: 19px; padding: 19px 16px; }
+  .pay-columns > section, .pay-banner { border-radius: 9px; padding: 19px 16px; }
   .pay-number { font-size: 14px; }
   .pay-bars a { font-size: 14px; grid-template-columns: 68px 1fr 38px 16px; gap: 8px; }
   .feed-update { font-size: 12px; }

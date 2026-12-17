@@ -20,7 +20,6 @@
   --apply-fill: var(--action);
   --apply-hover: var(--action-hover);
   --sans: "DM Sans Variable", "Helvetica Neue", Arial, sans-serif;
-  --display: "Fraunces Variable", Georgia, serif;
   --mono: "Fragment Mono", "SFMono-Regular", Consolas, monospace;
 }
 
@@ -164,90 +163,53 @@ summary {
 }
 
 .company-rail {
-  padding: 27px 0 28px;
-  overflow: hidden;
-  border-top: 1px solid var(--line);
+  margin-block: 35px 0;
+  padding-block: 18px 25px;
   border-bottom: 1px solid var(--line);
 }
-
-.company-rail-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 20px;
+.company-rail h2, .student-tools h2 {
+  font-size: clamp(21px, 1.95vw, 27px);
+  font-weight: 670;
+  letter-spacing: -.035em;
+  line-height: 1.24;
 }
-
-.company-rail-toolbar h2 {
-  margin: 0;
+.company-rail p {
+  margin: 5px 0 16px;
+  font-size: 15px;
   color: var(--quiet);
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 400;
-  letter-spacing: 0.035em;
 }
-
-.company-rail-toolbar button {
-  padding: 5px 0 4px;
-  border: 0;
-  border-bottom: 1px solid var(--line-strong);
-  background: transparent;
-  color: var(--quiet);
-  font-size: 11px;
+.company-rail summary {
   cursor: pointer;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  width: fit-content;
+  padding-block: 12px;
 }
-
-.company-rail-toolbar button:hover,
-.company-rail-toolbar button[aria-pressed="true"] {
-  border-color: var(--paper);
-  color: var(--paper);
-}
-
-.company-rail-window {
-  width: 100%;
-  overflow: hidden;
-}
-
-.company-rail-track {
-  display: flex;
-  width: max-content;
-  animation: company-logo-loop 80s linear infinite;
-  will-change: transform;
-}
-
-.company-rail-track.is-paused {
-  animation-play-state: paused;
-}
-
-.company-rail-set {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 34px;
-  padding-right: 34px;
-}
-
-.company-rail-item {
+.employer-index {
   display: grid;
-  width: 108px;
-  flex: 0 0 108px;
-  justify-items: center;
-  gap: 10px;
-  color: var(--quiet);
-  font-size: 13px;
-  font-weight: 580;
-  line-height: 1.2;
-  text-align: center;
-  white-space: nowrap;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 0 36px;
 }
-
-a.company-rail-item:hover {
-  color: var(--paper);
+.employer-index a {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+  font-weight: 590;
+  overflow-wrap: anywhere;
 }
-
-@keyframes company-logo-loop {
-  to {
-    transform: translateX(-50%);
-  }
+.employer-index a:hover { color: var(--accent); }
+.employer-index .company-logo-rail { width: 34px; height: 34px; border-radius: 7px; }
+.employer-index small { color: var(--quiet); font-size: 14px; font-variant-numeric: tabular-nums; }
+@media (max-width: 1000px) {
+  .employer-index { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 20px; }
+}
+@media (max-width: 580px) {
+  .employer-index { grid-template-columns: minmax(0,1fr); }
 }
 
 .method-shell {
@@ -1665,32 +1627,6 @@ a.company-rail-item:hover {
   }
 
 
-  .company-rail {
-    padding-top: 19px;
-    padding-bottom: 20px;
-  }
-
-  .company-rail-toolbar {
-    margin-bottom: 17px;
-  }
-
-  .company-rail-set {
-    gap: 22px;
-    padding-right: 22px;
-  }
-
-  .company-rail-item {
-    width: 92px;
-    flex-basis: 92px;
-    gap: 8px;
-    font-size: 12px;
-  }
-
-  .company-logo-rail {
-    width: 46px;
-    height: 46px;
-  }
-
   .feed-preview {
     padding-top: 23px;
   }
@@ -1976,37 +1912,12 @@ a.company-rail-item:hover {
     transition-duration: 0.01ms !important;
   }
 
-  .company-rail-window {
-    overflow: visible;
-  }
-
-  .company-rail-track {
-    width: 100%;
-    animation: none !important;
-    will-change: auto;
-  }
-
-  .company-rail-set {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
-    padding-right: 0;
-  }
-
-  .company-rail-set[aria-hidden="true"] {
-    display: none;
-  }
-
-  .company-rail-toolbar button {
-    display: none;
-  }
 }
 
 .active-filter-chips { display:flex;flex-wrap:wrap;gap:8px;margin-top:16px; }
 .active-filter-chips a { font-size:13px;line-height:1.4;padding:7px 10px;border:1px solid var(--line, #d9ded9);border-radius:6px;text-decoration:none;color:inherit; }
 .storage-error { font-size:13px;line-height:1.5;color:#a32c1c; }
 
-.company-rail-name { display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 @media(max-width: 600px) { :root { --gutter:20px; } }
 
 @media (max-width: 600px) {

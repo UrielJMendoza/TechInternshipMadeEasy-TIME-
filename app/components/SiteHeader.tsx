@@ -15,7 +15,7 @@ const pages = [
 const tools = [
   { href: "/pay", label: "Pay guide", id: "pay", icon: "money", hint: "Compare rates and estimate earnings" },
   { href: "/resume-match", label: "Résumé match", id: "match", icon: "document", hint: "Check your skills against a posting" },
-  { href: "/autofill", label: "Application autofill", id: "autofill", icon: "sparkle", hint: "Fill out forms with your profile" },
+  { href: "/autofill", label: "Application autofill", id: "autofill", icon: "form", hint: "Fill out forms with your profile" },
   { href: "/practice", label: "Interview practice", id: "practice", icon: "chat", hint: "Rehearse an answer and refine it" },
 ] as const;
 

@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/dm-sans/wght.css";
-import "@fontsource-variable/fraunces/wght-italic.css";
 import "@fontsource/fragment-mono/400.css";
 import "./globals.css";
 import "./tracker.css";

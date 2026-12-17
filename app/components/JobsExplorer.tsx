@@ -412,7 +412,7 @@ export function JobsExplorer({
         <div className="results-heading">
           <div>
             <h2 id="results-title">{initialFilters.sort === "pay" ? "Highest starting pay" : hasActiveFilters ? "Filtered jobs" : "Newest jobs"}</h2>
-            <p>{number(totalCount)} matching opportunities</p>
+            <p>{number(totalCount)} matching {totalCount === 1 ? "job" : "jobs"}</p>
             <FeedUpdate<Results> url={"/api/jobs?" + initialQuery} time={time} apply={refresh}
               paused={loading || jobs.length > 36 || collapsedCompanyGroups.size > 0} protectResults />
           </div>

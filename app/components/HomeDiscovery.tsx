@@ -22,24 +22,25 @@ export function HomeDiscovery({ initial }: { initial: Highlights }) {
     <>
       <section className="home-hero" aria-labelledby="home-title">
         <div className="home-intro">
-          <a className="home-counts" href={week ? "/internships/new" : "/jobs"}>
-            {week ? count(week) + " new this week" : "Browse student jobs"} <Icon name="arrow" size={15} />
-          </a>
-          <h1 id="home-title">Your next role,<br /><span>right on time.</span></h1>
-          <p>Search <strong>{count(total)} internships and new-grad jobs</strong>.</p>
+          <div className="board-heading">
+            <h1 id="home-title">Internships &amp; new grad jobs</h1>
+            <p>
+              <a href="/jobs">{count(total)} listings</a>
+              {week > 0 && <a href="/internships/new">{count(week)} new this week <Icon name="arrow" size={16} /></a>}
+            </p>
+          </div>
           <form className="home-search" action="/jobs" method="get" role="search">
             <SearchInput field="q" home />
             <SearchInput field="location" home />
-            <button type="submit">Search jobs <Icon name="arrow" /></button>
+            <button type="submit">Search jobs</button>
           </form>
           <nav className="home-shortcuts" aria-label="Popular searches">
             {summer ?
-              <a href={`/jobs?term=${summer}`}><Icon name="sun" />Summer {summer.slice(-4)}</a>
-              : <a href="/jobs?level=internship"><Icon name="briefcase" />Internships</a>}
-            <a href="/jobs?remote=true"><Icon name="laptop" />Remote</a>
-            <a href="/jobs?pay=listed"><Icon name="money" />Pay listed</a>
-            <a href="/jobs?level=new-grad"><Icon name="cap" />New grad</a>
-            <a className="daily-link" href="/today"><Icon name="sparkle" /> For you</a>
+              <a href={`/jobs?term=${summer}`}>Summer {summer.slice(-4)}</a>
+              : <a href="/jobs?level=internship">Internships</a>}
+            <a href="/jobs?level=new-grad">New grad</a>
+            <a href="/jobs?remote=true">Remote</a>
+            <a href="/jobs?fresh=true">Last 24h</a>
           </nav>
         </div>
       </section>

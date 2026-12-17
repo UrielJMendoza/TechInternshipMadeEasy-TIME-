@@ -1,7 +1,6 @@
 "use client";
 
 import type { JobCardData } from "./job-types";
-import { Icon } from "./Icon";
 import { CompanyLogo } from "./CompanyLogo";
 import { FoundTime, Recency } from "./Recency";
 import { JobActions } from "./JobActions";
@@ -39,12 +38,7 @@ export function JobCard({ job, tracker = false, returnTo = "/jobs", featured, on
 
   return (
     <article className="job-card" id={cardId} aria-labelledby={titleId}>
-      {featured ? (
-        <div className="employer">
-          {logo}
-          <div><strong>{job.company}</strong>{recency}</div>
-        </div>
-      ) : logo}
+      {logo}
       <div className="job-primary">
         <a className="job-card-link" href={jobDetailHref(job.id, `${returnTo}#${cardId}`)}>
           <h3 id={titleId}>
@@ -53,22 +47,24 @@ export function JobCard({ job, tracker = false, returnTo = "/jobs", featured, on
           </h3>
         </a>
         {job.titleIncomplete ? (
-          <span className="job-title-note">Source title appears shortened</span>
+          <span className="job-title-note">Title shortened by the source</span>
         ) : null}
         {job.eligibilityNeedsReview ? <span className="job-title-note">Check graduate eligibility with employer</span> : null}
         {job.possiblyClosed ? <span className="job-title-note stale-note">Posted 60+ days ago, may be closed</span> : null}
-        {featured ? <p className="listing-place"><Icon name="pin" size={16} />{job.location}</p> : <p className="job-company">
+        <p className="job-company">
           <span>{job.company}</span>
           <span aria-hidden="true">·</span>
-          <span>{job.location}</span>
-        </p>}
+          <span className="listing-place">{job.location}</span>
+        </p>
       </div>
-      {featured ? <div className="listing-tags">
-        <span>{job.roleLevel}</span>
-        {job.workplace !== "Not confirmed" && <span>{job.workplace}</span>}
-        {compensation && <span className="rate-badge">{compensation}</span>}
-        {sponsorship && <span>{sponsorship}</span>}
-      </div> : <div className="job-facts" aria-label="Job details">
+      {featured ? <>
+        <div className="listing-tags">
+          <span>{job.roleLevel}{job.workplace !== "Not confirmed" && " · " + job.workplace}</span>
+          {compensation && <span className="rate-badge">{compensation}</span>}
+          {sponsorship && <span>{sponsorship}</span>}
+        </div>
+        {recency}
+      </> : <div className="job-facts" aria-label="Job details">
         <span className="recency-stack">
           {recency}
           {foundLabel ? <FoundTime label={foundLabel} timestamp={job.firstSeenAt} /> : null}

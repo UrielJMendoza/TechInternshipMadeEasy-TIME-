@@ -185,7 +185,7 @@ function PracticeWorkspace({
     } catch {
       setStorageBlocked(true);
       setRememberOnDevice(false);
-      setStatusMessage("Storage is blocked in this browser. Your drafts stay in memory for this tab — copy or download your notes before leaving.");
+      setStatusMessage("This browser can’t save your drafts. Copy or download your notes before leaving.");
       return false;
     }
   }
@@ -208,7 +208,7 @@ function PracticeWorkspace({
       const snapshot = getTimerSnapshot(timer, now);
       if (snapshot.timedOut) {
         setTimer((current) => ({ ...current, elapsedMs: current.durationMs, startedAtMs: null }));
-        setTimerNotice("Time’s up — your draft is still here. Keep editing, review it, or reset the timer.");
+        setTimerNotice("Time’s up. Keep editing or reset the timer.");
       }
     };
 
@@ -638,7 +638,7 @@ function PracticeWorkspace({
               )}
             </div>
           ) : (
-            <span className="practice-field-hint">Untimed — take as long as you need. No camera or mic needed.</span>
+            <span className="practice-field-hint">Untimed. No camera or microphone needed.</span>
           )}
         </div>
         {timer.mode === "timed" && (
@@ -651,7 +651,7 @@ function PracticeWorkspace({
         )}
         {timerSnapshot.timedOut && (
           <p className="practice-timeout-note">
-            Time’s up — your draft is still here. Keep editing, review it, or reset the timer.
+            Time’s up. Keep editing or reset the timer.
           </p>
         )}
         <p className="sr-only" role="status" aria-live="polite">{timerNotice}</p>
@@ -727,7 +727,7 @@ function PracticeWorkspace({
         <p className="practice-privacy-note">
           <Icon name="lock" size={16} />
           <span>
-            Text-only practice — no microphone or camera permission. Drafts stay in memory in this tab unless you choose to remember them on this device. Nothing is sent to Timley or analytics.
+            This is a written exercise. Drafts stay in memory in this tab unless you choose to remember them on this device. Nothing is sent to Timley or analytics.
           </span>
         </p>
         <div className="practice-bar">
@@ -742,7 +742,7 @@ function PracticeWorkspace({
             </label>
             {storageBlocked && (
               <p className="practice-field-hint">
-                Browser storage appears blocked. Drafts still work in memory — copy or download your notes before closing this tab.
+                This browser can’t save your drafts. Copy or download your notes before closing this tab.
               </p>
             )}
           </div>
@@ -790,7 +790,7 @@ function PracticeWorkspace({
             )}
           </div>
           <p>
-            You’ll practice three questions, one at a time — a skill story, a concrete project, and a trade-off or learning gap. No formal work experience needed.
+            Think of a time you solved a problem. A class project or club activity works, even if you haven’t had a job yet.
           </p>
 
           {savedJobs.length > 0 && (
@@ -824,7 +824,7 @@ function PracticeWorkspace({
           </label>
 
           <fieldset className="practice-fieldset">
-            <legend>Where are your examples coming from? <small>(great for a blank start)</small></legend>
+            <legend>What would you like to practice?</legend>
             <div className="practice-chips">
               {PRACTICE_CONTEXTS.map((ctx) => (
                 <button
@@ -840,12 +840,12 @@ function PracticeWorkspace({
             </div>
             <p className="practice-field-hint">
               {PRACTICE_CONTEXTS.find((ctx) => ctx.id === setupContext)?.hint
-                ?? "Pick one to tailor the three prompts for career fairs, classes, volunteering, or personal projects."}
+                ?? "Choose a topic to change the questions."}
             </p>
           </fieldset>
 
           <label className="practice-field" htmlFor="practice-example">
-            One project, class, or club example to practice <small>(optional)</small>
+            What did you do? <small>(optional)</small>
             <textarea
               id="practice-example"
               rows={2}

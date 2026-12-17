@@ -173,7 +173,7 @@ function Workspace() {
       <FollowUps compact />
       <a className="pick-shortcut" href="/resume-match"><Icon name="check" /> Résumé match <Icon name="arrow" /></a>
       <a className="pick-shortcut" href="/practice"><Icon name="plane" /> Interview practice <Icon name="arrow" /></a>
-      <a className="pick-shortcut" href="/autofill"><Icon name="sparkle" /> Application autofill <Icon name="arrow" /></a>
+      <a className="pick-shortcut" href="/autofill"><Icon name="form" /> Application autofill <Icon name="arrow" /></a>
     </aside>
   </div>;
 }
@@ -209,7 +209,7 @@ function Batch({ query, excluded, skipped, onSkip, next }: {
 
   const all = "/jobs" + (query ? "?" + query : "");
   if (failure) return <p className="pick-empty" role="alert">Couldn’t load picks. <button type="button" className="text-link" onClick={next}>Try again</button> or <a href={all}>see all matches</a>.</p>;
-  if (!cards) return <p className="pick-empty" role="status">Finding your next five…</p>;
+  if (!cards) return <p className="pick-empty" role="status">Loading jobs…</p>;
   const hidden = new Set(skipped);
   const saved = new Set(excluded);
   const visible = cards.filter(job => !hidden.has(job.id));

@@ -68,12 +68,16 @@ test("homepage renders guest job search and bespoke sharing metadata", async () 
   assert.match(html, /<input(?=[^>]*name="location")(?=[^>]*placeholder="City or state")[^>]*>/);
   assert.match(html, /Browse all jobs/);
   assert.match(html, /Newest listings/);
+  assert.match(html, /<select aria-label="Filter newest listings"/);
+  assert.match(html, /<option value="major=engineering">Engineering<\/option>/);
   assert.match(html, /aria-label="Preview jobs by field"/);
   assert.match(html, /href="\/jobs\?major=computer-science&amp;niche=data-ml"/);
   assert.match(html, /href="\/jobs\?major=engineering"/);
   const homeCards = (html.match(/class="job-card"/g) ?? []).length;
   assert.ok(homeCards > 0, "Newest listings renders cards");
-  assert.match(html, /Your next role,<br\s*\/?><span>right on time\.<\/span>/);
+  assert.match(html, /<h1 id="home-title">Internships &amp; new grad jobs<\/h1>/);
+  assert.match(html, /href="\/jobs\?fresh=true">Last 24h/);
+  assert.match(html, /href="\/jobs\?level=new-grad">New grad/);
   assert.equal((html.match(/class="preview-trigger"/g) ?? []).length, homeCards);
   assert.equal((html.match(/class="listing-place"/g) ?? []).length, homeCards);
   assert.doesNotMatch(html, /may be closed/, "with current postings available, Newest listings shows none 60+ days old");
@@ -88,7 +92,7 @@ test("homepage renders guest job search and bespoke sharing metadata", async () 
   assert.deepEqual(homeJsonLd?.["@graph"]?.map((node) => node["@type"]), ["WebSite", "Organization"]);
   assert.match(html, /href="\/how-it-works">How it works<\/a>/);
   assert.match(html, /Companies with recent postings/);
-  assert.match(html, />Pause logos<\/button>/);
+  assert.match(html, /<details><summary>More companies \((?:<!-- -->)?22(?:<!-- -->)?\)<\/summary>/);
   assert.doesNotMatch(html, /Companies students are watching/);
   assert.doesNotMatch(html, /TIMLEY INDEX \/ NEWEST FIRST|9\/9 sources healthy/);
   assert.doesNotMatch(html, /Modeled on public sources|Duplicates removed|Reference listings model/);
@@ -96,12 +100,12 @@ test("homepage renders guest job search and bespoke sharing metadata", async () 
   assert.doesNotMatch(html, /[–—]/, "the homepage should avoid long dash punctuation");
   assert.ok(homepageJobs > 0 && homepageJobs <= 6, "the homepage should render its newest jobs");
   assert.equal(homepageLogos, homepageJobs, "every homepage job should render its company logo");
-  assert.equal(popularCompanyLogos, 60, "the homepage rail should loop 30 real company logos");
-  assert.equal(new Set(popularCompanyDomains).size, 30, "the homepage rail should show more than 24 distinct companies");
-  assert.equal((html.match(/href="\/jobs\?company=/g) ?? []).length, 60, "both seamless rail copies should keep every visible company clickable");
-  assert.match(css, /\.company-rail-track\s*\{[^}]*animation:\s*company-logo-loop 80s linear infinite/s);
-  assert.match(css, /\.company-rail-track\.is-paused\s*\{[^}]*animation-play-state:\s*paused/s);
-  assert.doesNotMatch(css, /company-rail-window:hover/);
+  assert.equal(popularCompanyLogos, 30, "each company appears once");
+  assert.equal(new Set(popularCompanyDomains).size, 30, "the directory has 30 distinct companies");
+  assert.equal((html.match(/href="\/jobs\?company=/g) ?? []).length, 30);
+  const directory = html.split('class="company-rail"')[1].split("</section>")[0];
+  assert.equal((directory.split("<details>")[0].match(/<li>/g) ?? []).length, 8);
+  assert.doesNotMatch(css, /company-logo-loop/);
   for (const color of ["#05704a", "#41720b", "#825900", "#9b460a", "#ae3037"]) {
     assert.match(css, new RegExp(`--recency-color:\\s*${color}`));
   }
@@ -146,7 +150,7 @@ test("jobs HTML contains one 36-job server page and stays below the payload ceil
     "filter controls must stay in normal document flow",
   );
   assert.doesNotMatch(html, /Employer posting dates stay separate from discovery dates|Old backfills never appear as new jobs|Newest first · No category boosts/);
-  assert.match(html, /4,416(?:<!-- -->)? matching opportunities/);
+  assert.match(html, /4,416(?:<!-- -->)? matching (?:<!-- -->)?jobs/);
   assert.match(html, /<span class="field-label">Major<\/span>/);
   assert.match(html, /<span class="field-label">Specialization<\/span>/);
   assert.match(html, />Computer Science<\/option>/);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { describeUnhealthy, validatePublicHealth } from '../scripts/check-public-health.mjs';
+import { describeUnhealthy, staleReason, validatePublicHealth } from '../scripts/check-public-health.mjs';
 
 const now = Date.parse('2026-09-05T06:00:00Z');
 const healthy = () => ({ ok: true, status: 'healthy', mode: 'live', counts: { canonicalJobs: 100, activeJobs: 100, invalidRows: 0, duplicateDeltaIds: 0 }, ingestion: { healthy: true, sources: ['ashby:notion', 'gh:tenstorrentuniversity', 'lever:hermeus', 'northwesternfintech', 'simplify', 'speedyapply', 'vanshb03', 'zapplyjobs', 'zshah101'].map(source => ({ source, healthy: true, lastSuccessAt: '2026-09-05T00:45:00Z' })) } });
@@ -34,4 +34,21 @@ test('monitor explains a quota restriction and ignores unsafe failure text', () 
   assert.equal(describeUnhealthy({ lastFailureCode: 'upstream_timeout' }), 'Live feed failure: upstream_timeout.');
   assert.equal(describeUnhealthy({ lastFailureCode: '::error::injected\nline', fallbackCapturedAt: 'not a date' }), '');
   assert.equal(describeUnhealthy(null), '');
+});
+test('stale alert waits for lasting problems', () => {
+  assert.equal(staleReason(healthy(), now), null);
+  assert.equal(staleReason({ ...healthy(), fallbackCapturedAt: '2026-09-05T00:00:00Z' }, now), null, 'six hours old is not stale yet');
+  assert.equal(staleReason(null, now), null);
+});
+test('stale alert names an old bundle and sources that stopped importing', () => {
+  const data = { ...healthy(), fallbackCapturedAt: '2026-09-01T04:46:02.401Z' };
+  data.ingestion.sources[4].lastSuccessAt = '2026-08-01T06:15:05Z';
+  data.ingestion.sources[5].lastSuccessAt = 'not a date';
+  data.ingestion.sources.push({ source: '::error::injected', lastSuccessAt: '2020-01-01T00:00:00Z' });
+  assert.equal(
+    staleReason(data, now),
+    'Visitors are seeing bundled data captured 2026-09-01T04:46:02.401Z. Check that the Refresh bundled feed workflow is running and its last run succeeded.\n' +
+    'Source simplify has not imported since 2026-08-01T06:15:05.000Z.\n' +
+    'Source speedyapply has never imported successfully.',
+  );
 });

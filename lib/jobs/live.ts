@@ -46,6 +46,8 @@ const MAX_DEFERRED_DATA_AGE_MS = 26 * 60 * 60_000;
 // past the bundle's own capture window, so an old bundle still shows its jobs.
 export const RETENTION_DAYS = 90;
 const MIN_VERIFIED_FEED_RATIO = 0.65;
+// An employer receipt confirms displayed facts for this long after its check.
+const EVIDENCE_MAX_AGE_MS = 14 * 86_400_000;
 const SELECT_FIELDS = [
   "id",
   "title",
@@ -200,12 +202,31 @@ function retentionCutoffMs(asOf: string): number {
  * usable first observation are left for the mapper to reject as invalid.
  */
 function withinRetention(row: LiveJobRow, cutoffMs: number): boolean {
-  const firstSeenAt = timestamp(row.first_seen_at);
-  if (!firstSeenAt) return true;
-  if (Date.parse(firstSeenAt) < cutoffMs) return false;
-  const postedAt = timestamp(row.posted_date);
+  const { firstSeenMs, postedMs } = rowDates(row);
+  if (firstSeenMs === null) return true;
+  if (firstSeenMs < cutoffMs) return false;
   const cutoffDay = Math.floor(cutoffMs / 86_400_000) * 86_400_000;
-  return !postedAt || Date.parse(postedAt) >= cutoffDay;
+  return postedMs === null || postedMs >= cutoffDay;
+}
+
+type RowDates = { firstSeenMs: number | null; postedMs: number | null };
+
+// Rows are never edited in place: a sync replaces a changed row with a new
+// object. Work derived from a row can therefore be kept for as long as the row
+// is, which lets a refresh redo only what changed. Rebuilding every listing
+// every five minutes took about 30 times the CPU, on a plan that meters it.
+const ROW_DATES = new WeakMap<LiveJobRow, RowDates>();
+
+function rowDates(row: LiveJobRow): RowDates {
+  const known = ROW_DATES.get(row);
+  if (known) return known;
+  const milliseconds = (value: unknown) => {
+    const text = timestamp(value);
+    return text === null ? null : Date.parse(text);
+  };
+  const dates = { firstSeenMs: milliseconds(row.first_seen_at), postedMs: milliseconds(row.posted_date) };
+  ROW_DATES.set(row, dates);
+  return dates;
 }
 
 function nextRetryDelayMs(failures: number): number {
@@ -229,6 +250,8 @@ function productionDemoJobsRequested(): boolean {
 
 function requiredText(value: unknown): string | null {
   if (typeof value !== "string") return null;
+  // Most values are already plain, single-spaced ASCII.
+  if (/^[!-~]+(?: [!-~]+)*$/.test(value)) return value;
   const normalized = value.normalize("NFKC").trim().replace(/\s+/g, " ");
   return normalized || null;
 }
@@ -350,18 +373,20 @@ function workplace(value: unknown): CanonicalJob["workplace"] {
   return "Not confirmed";
 }
 
-function verifiedEvidence(row: LiveJobRow, asOf: string): Record<string, unknown> {
+type Receipt = { evidence: Record<string, unknown>; checkedMs: number };
+
+/** A well-formed employer receipt for the row's current link, whatever its age. */
+function employerReceipt(row: LiveJobRow): Receipt | null {
   const value = row.employer_evidence;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const evidence = value as Record<string, unknown>;
+  if (evidence.status !== "verified" || !/^[a-f0-9]{64}$/.test(String(evidence.contentHash ?? ""))) return null;
   const checkedAt = timestamp(evidence.checkedAt);
   const sourceUrl = safeApplicationUrl(evidence.sourceUrl);
-  if (evidence.status !== "verified" || !checkedAt || !sourceUrl ||
-    !/^[a-f0-9]{64}$/.test(String(evidence.contentHash ?? "")) ||
-    Date.parse(checkedAt) > Date.parse(asOf) || Date.parse(asOf) - Date.parse(checkedAt) > 14 * 86_400_000) return {};
+  if (!checkedAt || !sourceUrl) return null;
   const currentUrl = safeApplicationUrl(row.primary_apply_url);
-  if (!currentUrl || canonicalApplicationKey(sourceUrl) !== canonicalApplicationKey(currentUrl)) return {};
-  return evidence;
+  if (!currentUrl || canonicalApplicationKey(sourceUrl) !== canonicalApplicationKey(currentUrl)) return null;
+  return { evidence, checkedMs: Date.parse(checkedAt) };
 }
 
 function categoryLabel(value: string): string {
@@ -380,9 +405,55 @@ function logoText(company: string): string {
     .join("") || company.slice(0, 2).toUpperCase();
 }
 
-function rowToCanonicalJob(row: LiveJobRow, asOf: string, evidenceAsOf = asOf): CanonicalJob | null {
+/** A mapped row, with the span of times for which the mapping stays the same. */
+type MappedRow = { job: CanonicalJob | null; asOf: TimeSpan; evidenceAsOf: TimeSpan };
+type TimeSpan = { from: number; until: number };
+
+/** The span around `at` (start inclusive, end exclusive) that crosses none of the boundaries. */
+function steadySpan(at: number, boundaries: readonly (number | null)[]): TimeSpan {
+  let from = -Infinity;
+  let until = Infinity;
+  for (const boundary of boundaries) {
+    if (boundary === null) continue;
+    if (boundary <= at) from = Math.max(from, boundary);
+    else until = Math.min(until, boundary);
+  }
+  return { from, until };
+}
+
+const MAPPED_ROWS = new WeakMap<LiveJobRow, MappedRow>();
+
+/**
+ * Map a row, reusing the previous result while it still applies. Time changes
+ * the result at only a few known moments: when the role was discovered, when it
+ * was posted, and when its employer receipt starts and stops counting.
+ */
+function mapRow(row: LiveJobRow, asOf: string, evidenceAsOf: string): CanonicalJob | null {
+  const at = Date.parse(asOf);
+  const evidenceAt = Date.parse(evidenceAsOf);
+  const known = MAPPED_ROWS.get(row);
+  if (known && at >= known.asOf.from && at < known.asOf.until &&
+    evidenceAt >= known.evidenceAsOf.from && evidenceAt < known.evidenceAsOf.until) return known.job;
+
+  const receipt = employerReceipt(row);
+  const current = receipt !== null && receipt.checkedMs <= evidenceAt &&
+    evidenceAt - receipt.checkedMs <= EVIDENCE_MAX_AGE_MS;
+  const evidence = current ? receipt.evidence : {};
+  const evidencePostedAt = timestamp(evidence.postedAt);
+  const dates = rowDates(row);
+  MAPPED_ROWS.set(row, {
+    job: rowToCanonicalJob(row, asOf, evidence),
+    asOf: steadySpan(at, [
+      dates.firstSeenMs, dates.postedMs, evidencePostedAt === null ? null : Date.parse(evidencePostedAt),
+    ]),
+    evidenceAsOf: steadySpan(evidenceAt, receipt === null
+      ? [] : [receipt.checkedMs, receipt.checkedMs + EVIDENCE_MAX_AGE_MS + 1]),
+  });
+  return MAPPED_ROWS.get(row)!.job;
+}
+
+function rowToCanonicalJob(row: LiveJobRow, asOf: string, evidence: Record<string, unknown>): CanonicalJob | null {
   const id = requiredText(row.id);
-  const evidence = verifiedEvidence(row, evidenceAsOf);
   const title = requiredText(evidence.title) ?? requiredText(row.title);
   const companyName = requiredText(row.company);
   const location = requiredText(row.display_location);
@@ -475,43 +546,47 @@ function rowToCanonicalJob(row: LiveJobRow, asOf: string, evidenceAsOf = asOf): 
   };
 }
 
+const TRACKING_PARAMETERS = new Set([
+  "gh_src",
+  "lever-origin",
+  "lever-source",
+  "ref",
+  "referrer",
+  "referral",
+  "source",
+  "sourceid",
+  "src",
+  "trk",
+  "trackingid",
+]);
+const SHARED_ATS_HOSTNAMES = new Set([
+  "greenhouse.io", "lever.co", "ashbyhq.com", "smartrecruiters.com", "jobvite.com",
+]);
+
 function canonicalApplicationKey(value: string): string {
   const url = new URL(value);
-  const removableParameters = new Set([
-    "gh_src",
-    "lever-origin",
-    "lever-source",
-    "ref",
-    "referrer",
-    "referral",
-    "source",
-    "sourceid",
-    "src",
-    "trk",
-    "trackingid",
-  ]);
-  for (const key of [...url.searchParams.keys()]) {
-    const normalizedKey = key.toLowerCase();
-    if (normalizedKey.startsWith("utm_") || removableParameters.has(normalizedKey)) {
-      url.searchParams.delete(key);
+  // Every URL setter re-parses the whole address, so change only what differs.
+  if (value.includes("?")) {
+    for (const key of [...url.searchParams.keys()]) {
+      const normalizedKey = key.toLowerCase();
+      if (normalizedKey.startsWith("utm_") || TRACKING_PARAMETERS.has(normalizedKey)) {
+        url.searchParams.delete(key);
+      }
     }
+    url.searchParams.sort();
   }
-  url.hash = "";
-  url.hostname = url.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
-  if (url.protocol === "https:" && url.port === "443") url.port = "";
-  const atsHostname = normalizeAtsHostname(url.toString());
-  if (atsHostname === "greenhouse.io") url.hostname = atsHostname;
-  if (atsHostname === "lever.co") url.hostname = atsHostname;
-  if (atsHostname === "ashbyhq.com") url.hostname = atsHostname;
-  if (atsHostname === "smartrecruiters.com") url.hostname = atsHostname;
-  if (atsHostname === "jobvite.com") url.hostname = atsHostname;
-  if (atsHostname?.endsWith(".myworkdayjobs.com")) url.hostname = atsHostname;
-  if (atsHostname?.endsWith(".icims.com")) url.hostname = atsHostname;
-  if (["lever.co", "ashbyhq.com"].includes(atsHostname ?? "")) {
-    url.pathname = url.pathname.replace(/\/apply\/?$/i, "");
+  if (value.includes("#")) url.hash = "";
+  let hostname = url.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+  const atsHostname = normalizeAtsHostname(hostname);
+  if (atsHostname && (SHARED_ATS_HOSTNAMES.has(atsHostname) ||
+    atsHostname.endsWith(".myworkdayjobs.com") || atsHostname.endsWith(".icims.com"))) hostname = atsHostname;
+  if (hostname !== url.hostname) url.hostname = hostname;
+  let pathname = url.pathname;
+  if (atsHostname === "lever.co" || atsHostname === "ashbyhq.com") {
+    pathname = pathname.replace(/\/apply\/?$/i, "");
   }
-  url.pathname = url.pathname.replace(/\/+$/, "") || "/";
-  url.searchParams.sort();
+  pathname = pathname.replace(/\/+$/, "") || "/";
+  if (pathname !== url.pathname) url.pathname = pathname;
   return url.toString();
 }
 
@@ -677,14 +752,31 @@ export function providerIdentityFromUrl(
   return null;
 }
 
+type ApplicationIdentity = { application: string; provider: ProviderIdentity | null };
+
+const APPLICATION_IDENTITIES = new WeakMap<CanonicalJob, ApplicationIdentity>();
+
+/** How a mapped job's link identifies it, worked out once per job. */
+function applicationIdentity(job: CanonicalJob): ApplicationIdentity {
+  const known = APPLICATION_IDENTITIES.get(job);
+  if (known) return known;
+  const identity = {
+    application: job.dedupeKey ?? canonicalApplicationKey(job.applicationUrl),
+    provider: providerIdentityFromUrl(job.applicationUrl, job.companyName),
+  };
+  APPLICATION_IDENTITIES.set(job, identity);
+  return identity;
+}
+
 function stableIdentity(job: CanonicalJob): string {
-  return providerIdentityFromUrl(job.applicationUrl, job.companyName)?.key
-    ?? canonicalApplicationKey(job.applicationUrl);
+  const { application, provider } = applicationIdentity(job);
+  return provider?.key ?? application;
 }
 
 function priorWorkdayIdentity(job: CanonicalJob): string | null {
+  if (!job.applicationUrl.includes(".myworkdayjobs.com")) return null;
   const url = new URL(job.applicationUrl);
-  const atsHostname = normalizeAtsHostname(url.toString());
+  const atsHostname = normalizeAtsHostname(url.hostname);
   if (!atsHostname?.endsWith(".myworkdayjobs.com")) return null;
   const finalSegment = url.pathname.split("/").filter(Boolean).at(-1) ?? "";
   const match = finalSegment.match(/_([a-z]{1,4}-?\d{5,})(?:-\d+)?$/i);
@@ -706,6 +798,19 @@ function stableJobId(identity: string): string {
     second ^= second >>> 13;
   }
   return `job_${(first >>> 0).toString(16).padStart(8, "0")}${(second >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+const MERGED_GROUPS = new WeakMap<CanonicalJob, { group: readonly CanonicalJob[]; merged: CanonicalJob }>();
+
+/** Merge a group of duplicates, keeping the result while its members are unchanged. */
+function mergedGroup(group: CanonicalJob[]): CanonicalJob {
+  const known = MERGED_GROUPS.get(group[0]);
+  if (known && known.group.length === group.length && known.group.every((job, index) => job === group[index])) {
+    return known.merged;
+  }
+  const merged = mergeDuplicateJobs(group);
+  MERGED_GROUPS.set(group[0], { group, merged });
+  return merged;
 }
 
 function mergeDuplicateJobs(group: CanonicalJob[]): CanonicalJob {
@@ -753,11 +858,14 @@ function mergeDuplicateJobs(group: CanonicalJob[]): CanonicalJob {
     titleQuality: isTruncatedJobTitle(titleRecord.title) ? "truncated" : "complete",
     eligibilityStatus: evidenceRecord?.eligibilityStatus ?? classifyEarlyCareerEligibility(titleRecord.title, primary.roleLevel),
     legacyId: stableJobId(legacyVisibleIdentity(primary)),
-    legacyIds: [...new Set(group.flatMap((job) => [
-      stableJobId(canonicalApplicationKey(job.applicationUrl)),
-      priorWorkdayIdentity(job) ? stableJobId(priorWorkdayIdentity(job)!) : null,
-      ...(job.legacyIds ?? []),
-    ]).filter((id): id is string => Boolean(id)))].sort(),
+    legacyIds: [...new Set(group.flatMap((job) => {
+      const workdayIdentity = priorWorkdayIdentity(job);
+      return [
+        stableJobId(applicationIdentity(job).application),
+        workdayIdentity ? stableJobId(workdayIdentity) : null,
+        ...(job.legacyIds ?? []),
+      ];
+    }).filter((id): id is string => Boolean(id)))].sort(),
     contributingSourceIds: [...new Set(group.flatMap((job) => job.contributingSourceIds))].sort(),
     sourceRecordIds: [...new Set(group.flatMap((job) => job.sourceRecordIds))].sort(),
     employerPostedAt: dated?.employerPostedAt ?? null,
@@ -777,9 +885,7 @@ function mergeDuplicateJobs(group: CanonicalJob[]): CanonicalJob {
 function deduplicateMappedJobs(mapped: CanonicalJob[]): CanonicalJob[] {
   const parents = mapped.map((_, index) => index);
   const ownerByIdentity = new Map<string, number>();
-  const providerIdentities = mapped.map((job) =>
-    providerIdentityFromUrl(job.applicationUrl, job.companyName)
-  );
+  const identitiesByIndex = mapped.map(applicationIdentity);
   const find = (index: number): number => {
     let root = index;
     while (parents[root] !== root) root = parents[root];
@@ -796,11 +902,10 @@ function deduplicateMappedJobs(mapped: CanonicalJob[]): CanonicalJob[] {
     if (leftRoot !== rightRoot) parents[rightRoot] = leftRoot;
   };
 
-  mapped.forEach((job, index) => {
-    const providerIdentity = providerIdentities[index];
+  identitiesByIndex.forEach(({ application, provider }, index) => {
     const identities = [
-      `application\u001f${canonicalApplicationKey(job.applicationUrl)}`,
-      providerIdentity?.key,
+      `application\u001f${application}`,
+      provider?.key,
     ].filter((identity): identity is string => Boolean(identity));
     for (const identity of identities) {
       const owner = ownerByIdentity.get(identity);
@@ -813,10 +918,10 @@ function deduplicateMappedJobs(mapped: CanonicalJob[]): CanonicalJob[] {
   // terminal -N suffix. Collapse those variants only when their tenant,
   // validated base requisition, and pre-ID job slug all agree.
   const ownerByMirrorEvidence = new Map<string, number>();
-  providerIdentities.forEach((identity, index) => {
-    if (!identity?.mirrorEvidenceKey) return;
-    const owner = ownerByMirrorEvidence.get(identity.mirrorEvidenceKey);
-    if (owner === undefined) ownerByMirrorEvidence.set(identity.mirrorEvidenceKey, index);
+  identitiesByIndex.forEach(({ provider }, index) => {
+    if (!provider?.mirrorEvidenceKey) return;
+    const owner = ownerByMirrorEvidence.get(provider.mirrorEvidenceKey);
+    if (owner === undefined) ownerByMirrorEvidence.set(provider.mirrorEvidenceKey, index);
     else union(owner, index);
   });
 
@@ -827,7 +932,7 @@ function deduplicateMappedJobs(mapped: CanonicalJob[]): CanonicalJob[] {
     if (group) group.push(job);
     else groups.set(root, [job]);
   });
-  return sortJobsNewestFirst([...groups.values()].map(mergeDuplicateJobs));
+  return sortJobsNewestFirst([...groups.values()].map(mergedGroup));
 }
 
 function buildLiveSnapshotFromRows(
@@ -845,11 +950,11 @@ function buildLiveSnapshotFromRows(
       invalidRows += 1;
       continue;
     }
-    const job = rowToCanonicalJob(row as LiveJobRow, asOf, evidenceAsOf ?? asOf);
+    const job = mapRow(row as LiveJobRow, asOf, evidenceAsOf ?? asOf);
     if (job) mapped.push(job);
     else invalidRows += 1;
   }
-  const jobs = sortJobsNewestFirst(deduplicateMappedJobs(sortJobsNewestFirst(mapped)));
+  const jobs = deduplicateMappedJobs(sortJobsNewestFirst(mapped));
 
   return {
     snapshot: Object.freeze({
@@ -1040,8 +1145,8 @@ async function syncDeltaRows(admitThrough: string): Promise<DeltaSync> {
 function rowsAdmittedBy(store: DeltaRowStore, snapshotAt: string): LiveJobRow[] {
   const boundary = Date.parse(snapshotAt);
   return [...store.rowsById.values()].filter((row) => {
-    const firstSeenAt = timestamp(row.first_seen_at);
-    return firstSeenAt !== null && Date.parse(firstSeenAt) <= boundary;
+    const { firstSeenMs } = rowDates(row);
+    return firstSeenMs !== null && firstSeenMs <= boundary;
   });
 }
 

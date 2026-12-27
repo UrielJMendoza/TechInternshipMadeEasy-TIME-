@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { describeUnhealthy, validatePublicHealth } from '../scripts/check-public-health.mjs';
+import { describeHosting, describeUnhealthy, validatePublicHealth } from '../scripts/check-public-health.mjs';
 
 const now = Date.parse('2026-09-05T06:00:00Z');
 const healthy = () => ({ ok: true, status: 'healthy', mode: 'live', counts: { canonicalJobs: 100, activeJobs: 100, invalidRows: 0, duplicateDeltaIds: 0 }, ingestion: { healthy: true, sources: ['ashby:notion', 'gh:tenstorrentuniversity', 'lever:hermeus', 'northwesternfintech', 'simplify', 'speedyapply', 'vanshb03', 'zapplyjobs', 'zshah101'].map(source => ({ source, healthy: true, lastSuccessAt: '2026-09-05T00:45:00Z' })) } });
@@ -34,4 +34,9 @@ test('monitor explains a quota restriction and ignores unsafe failure text', () 
   assert.equal(describeUnhealthy({ lastFailureCode: 'upstream_timeout' }), 'Live feed failure: upstream_timeout.');
   assert.equal(describeUnhealthy({ lastFailureCode: '::error::injected\nline', fallbackCapturedAt: 'not a date' }), '');
   assert.equal(describeUnhealthy(null), '');
+});
+test('monitor names a paused hosting account and ignores other host errors', () => {
+  assert.match(describeHosting('DEPLOYMENT_DISABLED'), /^Vercel has paused the account/);
+  assert.equal(describeHosting('::error::injected'), '');
+  assert.equal(describeHosting(null), '');
 });

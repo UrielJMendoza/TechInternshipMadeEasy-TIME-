@@ -286,6 +286,54 @@ test("a warm instance transfers only rows changed since its last sync", async ()
   });
 });
 
+test("a refresh rebuilds only the listings that changed", async () => {
+  const rows = manyLiveRows(200);
+  await withClockedRepository(rows, async (freshLive, { clock }) => {
+    const first = await freshLive.getPublicJobsSnapshot();
+    rows[7].title = "Platform Engineer Intern";
+    rows[7].updated_at = "2026-09-05T17:16:00.000Z";
+    clock.now = Date.parse("2026-09-05T17:31:00.000Z");
+    const second = await freshLive.getPublicJobsSnapshot();
+
+    // Rebuilding every listing on every refresh takes about 30 times the CPU.
+    // Unchanged listings must keep the same objects, which also carry their
+    // prepared search text and revision.
+    assert.notEqual(second, first);
+    assert.equal(second.jobs.length, first.jobs.length);
+    const before = new Set(first.jobs);
+    const rebuilt = second.jobs.filter((job) => !before.has(job));
+    assert.deepEqual(rebuilt.map((job) => job.title), ["Platform Engineer Intern"]);
+  });
+});
+
+test("reused listings still change when a posting date or employer receipt comes due", () => {
+  const row = liveRow({
+    id: "timed-role",
+    title: "Software Engineer Intern",
+    primary_apply_url: "https://jobs.lever.co/acme/timed-role",
+    first_seen_at: "2026-09-01T00:00:00.000Z",
+    last_seen_at: "2026-09-01T00:00:00.000Z",
+    posted_date: "2026-09-03",
+    salary_raw: null,
+    employer_evidence: {
+      status: "verified", checkedAt: "2026-09-02T00:00:00.000Z", contentHash: "a".repeat(64),
+      sourceUrl: "https://jobs.lever.co/acme/timed-role", compensation: "$40/hour",
+    },
+  });
+  const at = (time) => createLiveSnapshotFromRows([row], time).jobs[0];
+
+  assert.equal(at("2026-08-31T23:59:59.999Z"), undefined, "not discovered yet");
+  assert.equal(at("2026-09-01T00:00:00.000Z").compensation, undefined, "receipt is from the future");
+  assert.equal(at("2026-09-02T00:00:00.000Z").compensation, "$40/hour");
+  assert.equal(at("2026-09-02T23:59:59.999Z").employerPostedAt, null, "posting date is in the future");
+  assert.equal(at("2026-09-03T00:00:00.000Z").employerPostedAt, "2026-09-03T00:00:00.000Z");
+  assert.equal(at("2026-09-16T00:00:00.000Z").compensation, "$40/hour", "the last valid moment");
+  assert.equal(at("2026-09-16T00:00:00.001Z").compensation, undefined, "receipt expired");
+  // Asking about an earlier time again must not return the later answer.
+  assert.equal(at("2026-09-05T00:00:00.000Z").compensation, "$40/hour");
+  assert.equal(at("2026-09-05T00:00:00.000Z"), at("2026-09-06T00:00:00.000Z"));
+});
+
 test("incremental syncs apply closures and late commits inside the overlap", async () => {
   const rows = manyLiveRows(20);
   await withClockedRepository(rows, async (freshLive, { clock }) => {

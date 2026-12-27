@@ -1,4 +1,5 @@
 import { broaderSearches, decodeJobCursor, InvalidCursorError, parseFilters, queryJobs } from "@/lib/jobs";
+import { JOBS_API_CACHE } from "@/lib/http/cache-policy";
 import { getPublicJobsSnapshot } from "@/lib/jobs/live";
 
 export async function GET(request: Request) {
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
         through: snapshot.fallbackCapturedAt ?? snapshot.asOf, cached: !!snapshot.fallbackCapturedAt,
         alternatives: page.total ? [] : broaderSearches(filters, snapshot, page.evaluatedAt),
       },
-      { headers: { "cache-control": "public, max-age=60, stale-while-revalidate=300" } },
+      { headers: { "cache-control": JOBS_API_CACHE } },
     );
   } catch (error) {
     if (error instanceof InvalidCursorError) {

@@ -213,6 +213,15 @@ export function JobsExplorer({
     });
   }
 
+  async function loadResults(from?: string): Promise<Results> {
+    const params = new URLSearchParams(initialQuery);
+    params.delete("cursor");
+    if (from) params.set("cursor", from);
+    const response = await fetch(`/api/jobs?${params}`, { signal: AbortSignal.timeout(15_000) });
+    if (!response.ok) throw new Error("Unable to refresh jobs");
+    return await response.json() as Results;
+  }
+
   async function loadMore() {
     if (!cursor || loading) return;
     setLoading(true);
@@ -227,12 +236,16 @@ export function JobsExplorer({
         if (problem.code !== "CURSOR_REFRESH_REQUIRED") {
           throw new Error("Unable to refresh jobs");
         }
-        const refreshParams = new URLSearchParams(initialQuery);
-        refreshParams.delete("cursor");
-        const refreshResponse = await fetch(`/api/jobs?${refreshParams.toString()}`, {signal: AbortSignal.timeout(15_000)});
-        if (!refreshResponse.ok) throw new Error("Unable to refresh jobs");
-        refresh(await refreshResponse.json() as Results);
-        setPaginationStatus("Results refreshed with the same filters because the feed changed.");
+        // The feed changed since these results loaded. Load them again up to
+        // the same place, plus the page the student just asked for.
+        const latest = await loadResults();
+        for (let pages = 1; latest.nextCursor && latest.items.length <= jobs.length && pages < 20; pages += 1) {
+          const next = await loadResults(latest.nextCursor);
+          latest.items.push(...next.items);
+          latest.nextCursor = next.nextCursor;
+        }
+        refresh(latest);
+        setPaginationStatus(`Results updated because the feed changed. Showing ${number(latest.items.length)} of ${number(latest.total)}.`);
         return;
       }
       if (!response.ok) throw new Error("Unable to load more jobs");

@@ -31,7 +31,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function NewThisWeekPage() {
   const snapshot = await getPublicJobsSnapshot();
   const week = getNewThisWeek({ snapshot });
-  const categories = getCategoryPages({ snapshot })
+  const categories = [...getCategoryPages({ snapshot })]
     .sort((a, b) => b.activeJobs - a.activeJobs || a.slug.localeCompare(b.slug, "en-US"))
     .slice(0, 6);
 

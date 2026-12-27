@@ -58,7 +58,9 @@ export function SavedJobs() {
           const previous = merged.get(next.id);
           merged.set(next.id, previous && !isPersonal(previous) ? { ...next, legacyIds: [...new Set([...(previous.legacyIds ?? []), ...(next.legacyIds ?? [])])] } : next);
         }
-        setUnavailable([...updates].filter(([, job]) => !job).map(([id]) => id));
+        // An older backup copy can simply predate a role, so only live data
+        // shows that one has left the feed.
+        setUnavailable(live ? [...updates].filter(([, job]) => !job).map(([id]) => id) : []);
         setRefreshMessage(writeSavedJobs([...merged.values()])
           ? live ? "" : "Showing the last available listing details. Live updates are temporarily unavailable."
           : "Details could not be saved in this browser. Your existing saves are unchanged.");

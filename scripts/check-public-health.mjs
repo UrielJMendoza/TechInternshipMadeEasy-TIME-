@@ -28,12 +28,20 @@ export function describeUnhealthy(health) {
   return parts.join(' ');
 }
 
+/** Name the cause when the host answers instead of the website. */
+export function describeHosting(vercelError) {
+  return vercelError === 'DEPLOYMENT_DISABLED'
+    ? 'Vercel has paused the account, usually because it used up a plan allowance; every site on it is offline. Check Usage and Billing in the Vercel dashboard.'
+    : '';
+}
+
 async function main() {
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const response = await fetch('https://timley.dev/api/health/jobs', { signal: AbortSignal.timeout(30000), headers: { accept: 'application/json' }, redirect: 'error' });
       const health = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(`Health route returned HTTP ${response.status}. ${describeUnhealthy(health)}`.trim());
+      if (!response.ok) throw new Error([`Health route returned HTTP ${response.status}.`,
+        describeHosting(response.headers.get('x-vercel-error')), describeUnhealthy(health)].filter(Boolean).join(' '));
       const summary = validatePublicHealth(health);
       console.log(JSON.stringify({ checkedAt: new Date().toISOString(), ...summary }));
       return;

@@ -1,4 +1,5 @@
 import {
+  canonicalAtsHostname,
   classifyEarlyCareerEligibility,
   createDemoSnapshot,
   getDemoSnapshotAt,
@@ -6,7 +7,6 @@ import {
   InvalidCursorError,
   isTruncatedJobTitle,
   listedRestrictionFrom,
-  normalizeAtsHostname,
   normalizeEmployer,
   sanitizeEmployerPostedAt,
   sortJobsNewestFirst,
@@ -71,7 +71,6 @@ const SELECT_FIELDS = [
   "company_domain_confidence",
   "primary_source",
   "employer_evidence",
-  "employer_checked_at",
 ].join(",");
 
 type LiveJobRow = Record<string, unknown>;
@@ -260,7 +259,12 @@ function optionalText(value: unknown): string | null {
   return requiredText(value);
 }
 
+// UTC timestamps as Postgres writes them, except dates that need a calendar
+// check (the 31st and February 29th).
+const PLAIN_UTC_TIMESTAMP = /^\d{4}-(?:(?:0[1-9]|1[0-2])-(?:0[1-9]|1\d|2[0-8])|(?:0[13-9]|1[0-2])-(?:29|30))T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{3}\d*(?:Z|\+00:00)$/;
+
 function timestamp(value: unknown): string | null {
+  if (typeof value === "string" && PLAIN_UTC_TIMESTAMP.test(value)) return `${value.slice(0, 23)}Z`;
   const text = optionalText(value);
   if (!text) return null;
   const candidate = /^\d{4}-\d{2}-\d{2}$/.test(text)
@@ -293,7 +297,7 @@ function safeApplicationUrl(value: unknown): string | null {
     ) {
       return null;
     }
-    url.hash = "";
+    if (text.includes("#")) url.hash = "";
     return url.toString();
   } catch {
     return null;
@@ -310,18 +314,25 @@ function companyDomain(row: LiveJobRow): string | undefined {
   return domain;
 }
 
+const STRING_ARRAYS = new Map<string, readonly string[]>();
+
 function stringArray(value: unknown): readonly string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   if (value.some((item) => typeof item !== "string")) return undefined;
-  const strings = value
+  // Listings share a small set of field combinations; keep one copy of each.
+  const key = value.join("\u001f");
+  const known = STRING_ARRAYS.get(key);
+  if (known) return known;
+  if (STRING_ARRAYS.size >= 5_000) STRING_ARRAYS.clear();
+  const strings = Object.freeze([...new Set(value
     .map((item) => item.normalize("NFKC").trim())
-    .filter(Boolean);
-  return Object.freeze([...new Set(strings)]);
+    .filter(Boolean))]);
+  STRING_ARRAYS.set(key, strings);
+  return strings;
 }
 
-function sourceIdFor(row: LiveJobRow, applicationUrl: string): SourceId {
+function sourceIdFor(row: LiveJobRow, host: string): SourceId {
   const source = optionalText(row.primary_source)?.toLowerCase() ?? "";
-  const host = new URL(applicationUrl).hostname.toLowerCase();
   if (host.includes("greenhouse.io")) return "greenhouse";
   if (host === "jobs.lever.co" || host.endsWith(".lever.co")) return "lever";
   if (host.includes("ashbyhq.com")) return "ashby";
@@ -385,7 +396,8 @@ function employerReceipt(row: LiveJobRow): Receipt | null {
   const sourceUrl = safeApplicationUrl(evidence.sourceUrl);
   if (!checkedAt || !sourceUrl) return null;
   const currentUrl = safeApplicationUrl(row.primary_apply_url);
-  if (!currentUrl || canonicalApplicationKey(sourceUrl) !== canonicalApplicationKey(currentUrl)) return null;
+  if (!currentUrl || (currentUrl !== sourceUrl &&
+    canonicalApplicationKey(sourceUrl) !== canonicalApplicationKey(currentUrl))) return null;
   return { evidence, checkedMs: Date.parse(checkedAt) };
 }
 
@@ -485,7 +497,8 @@ function rowToCanonicalJob(row: LiveJobRow, asOf: string, evidence: Record<strin
   if (Date.parse(firstSeenAt) > Date.parse(asOf)) return null;
   if (Date.parse(lastSeenAt) < Date.parse(firstSeenAt)) return null;
 
-  const primarySourceId = sourceIdFor(row, applicationUrl);
+  const { hostname } = new URL(applicationUrl);
+  const primarySourceId = sourceIdFor(row, hostname);
   const rawSource = rawSourceFor(row);
   const dateProvenance = employerPostedAt
     ? Boolean(evidence.postedAt) || isOfficialConfiguredSource(rawSource)
@@ -498,7 +511,7 @@ function rowToCanonicalJob(row: LiveJobRow, asOf: string, evidence: Record<strin
   return {
     id,
     dedupeKey: canonicalApplicationKey(applicationUrl),
-    normalizedAtsHostname: normalizeAtsHostname(applicationUrl),
+    normalizedAtsHostname: canonicalAtsHostname(hostname),
     normalizedEmployer,
     normalizedRequisitionId: null,
     primarySourceId,
@@ -577,7 +590,7 @@ function canonicalApplicationKey(value: string): string {
   }
   if (value.includes("#")) url.hash = "";
   let hostname = url.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
-  const atsHostname = normalizeAtsHostname(hostname);
+  const atsHostname = canonicalAtsHostname(hostname);
   if (atsHostname && (SHARED_ATS_HOSTNAMES.has(atsHostname) ||
     atsHostname.endsWith(".myworkdayjobs.com") || atsHostname.endsWith(".icims.com"))) hostname = atsHostname;
   if (hostname !== url.hostname) url.hostname = hostname;
@@ -593,7 +606,7 @@ function canonicalApplicationKey(value: string): string {
 function legacyVisibleIdentity(job: CanonicalJob): string {
   const normalize = (value: string) => value
     .normalize("NFKC")
-    .toLocaleLowerCase("en-US")
+    .toLowerCase()
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
@@ -617,7 +630,7 @@ type ProviderIdentity = {
 function identityPart(value: string): string {
   return value
     .normalize("NFKC")
-    .toLocaleLowerCase("en-US")
+    .toLowerCase()
     .trim()
     .replace(/[^a-z0-9._-]+/g, "-")
     .replace(/^-+|-+$/g, "");
@@ -776,7 +789,7 @@ function stableIdentity(job: CanonicalJob): string {
 function priorWorkdayIdentity(job: CanonicalJob): string | null {
   if (!job.applicationUrl.includes(".myworkdayjobs.com")) return null;
   const url = new URL(job.applicationUrl);
-  const atsHostname = normalizeAtsHostname(url.hostname);
+  const atsHostname = canonicalAtsHostname(url.hostname);
   if (!atsHostname?.endsWith(".myworkdayjobs.com")) return null;
   const finalSegment = url.pathname.split("/").filter(Boolean).at(-1) ?? "";
   const match = finalSegment.match(/_([a-z]{1,4}-?\d{5,})(?:-\d+)?$/i);

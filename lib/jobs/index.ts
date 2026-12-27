@@ -491,14 +491,16 @@ function optionalCanonicalTimestamp(
  */
 export function normalizeAtsHostname(value: string | null | undefined): string | null {
   if (!value) return null;
-  let hostname: string;
   try {
-    const candidate = value.includes("://") ? value : `https://${value}`;
-    hostname = new URL(candidate).hostname.toLowerCase().replace(/\.$/, "");
+    return canonicalAtsHostname(new URL(value.includes("://") ? value : `https://${value}`).hostname);
   } catch {
     return null;
   }
-  hostname = hostname.replace(/^www\./, "");
+}
+
+/** `normalizeAtsHostname` for a hostname that a URL parser already produced. */
+export function canonicalAtsHostname(parsedHostname: string): string | null {
+  const hostname = parsedHostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
 
   if (/^(?:boards|job-boards|job-boards\.eu)\.greenhouse\.io$/.test(hostname)) {
     return "greenhouse.io";
@@ -519,12 +521,24 @@ export function normalizeAtsHostname(value: string | null | undefined): string |
   return hostname || null;
 }
 
+// The same few thousand names are normalized for every listing and page.
+const EMPLOYER_NAMES = new Map<string, string | null>();
+
 /** Conservative normalization; explicit canonical employer IDs are preferred. */
 export function normalizeEmployer(value: string | null | undefined): string | null {
   if (!value) return null;
+  const known = EMPLOYER_NAMES.get(value);
+  if (known !== undefined) return known;
+  if (EMPLOYER_NAMES.size >= 10_000) EMPLOYER_NAMES.clear();
+  const normalized = normalizeEmployerName(value);
+  EMPLOYER_NAMES.set(value, normalized);
+  return normalized;
+}
+
+function normalizeEmployerName(value: string): string | null {
   const normalized = value
     .normalize("NFKC")
-    .toLocaleLowerCase("en-US")
+    .toLowerCase()
     .replace(/&/g, " and ")
     .replace(/[’']/g, "")
     .replace(/[^a-z0-9]+/g, " ")
@@ -548,7 +562,8 @@ export function normalizeRequisitionId(value: string | null | undefined): string
 }
 
 export function isTruncatedJobTitle(value: string): boolean {
-  return /(?:\.{3}|…)(?:\s*)$/u.test(value.normalize("NFKC").trim());
+  // NFKC spells the ellipsis character as three periods.
+  return value.normalize("NFKC").trimEnd().endsWith("...");
 }
 
 function hasExplicitEarlyCareerEvidence(title: string): boolean {
@@ -835,13 +850,19 @@ export type JobSortTuple = {
   id: string;
 };
 
+/** Compare two timestamps. The canonical UTC form already sorts as text. */
+function isEarlier(a: string, b: string): boolean {
+  const canonical = a.length === 24 && b.length === 24 && a.endsWith("Z") && b.endsWith("Z");
+  return canonical ? a < b : Date.parse(a) < Date.parse(b);
+}
+
 export function getJobSortTuple(job: CanonicalJob): JobSortTuple {
   const usesVerifiedDate = Boolean(
     job.employerPostedAt && job.dateProvenance === "employer-verified",
   );
   return {
     sortAt: usesVerifiedDate ? job.employerPostedAt! :
-      job.employerPostedAt && Date.parse(job.employerPostedAt) < Date.parse(job.firstSeenAt)
+      job.employerPostedAt && isEarlier(job.employerPostedAt, job.firstSeenAt)
         ? job.employerPostedAt : job.firstSeenAt,
     freshnessKind: usesVerifiedDate
       ? "posted"
@@ -1809,7 +1830,7 @@ function titleTerms(title: string): string[] {
 }
 
 /** Only suggest terms actually mentioned in public listings. */
-export function getJobTerms(snapshot: DemoSnapshot): string[] {
+export const getJobTerms = oncePerSnapshot((snapshot): string[] => {
   const terms = new Set<string>();
   for (const job of snapshot.jobs) {
     if (!job.active || job.firstSeenAt > snapshot.asOf || !isPubliclyEligible(job)) continue;
@@ -1821,7 +1842,7 @@ export function getJobTerms(snapshot: DemoSnapshot): string[] {
     return Number(year) * 4 + order.indexOf(season);
   }
   return [...terms].sort((a, b) => rank(a) - rank(b));
-}
+});
 
 export type PayScale = { unit: "hour" | "year"; min: number; max: number };
 
@@ -1873,6 +1894,15 @@ function summarizePay(values: number[], floors: number[]): PayBand {
 }
 
 export function getPaySummary(snapshot: DemoSnapshot, level: JobLevelFilter = "all"): PaySummary {
+  const summaries = paySummaries(snapshot);
+  let summary = summaries.get(level);
+  if (!summary) summaries.set(level, summary = summarizePayFor(snapshot, level));
+  return summary;
+}
+
+const paySummaries = oncePerSnapshot(() => new Map<JobLevelFilter, PaySummary>());
+
+function summarizePayFor(snapshot: DemoSnapshot, level: JobLevelFilter): PaySummary {
   let total = 0, listed = 0;
   const hour: number[] = [], year: number[] = [];
   for (const job of snapshot.jobs) {
@@ -2660,7 +2690,7 @@ export function findCompanyPage(slug: string, options: GetJobOptions = {}): Comp
 
 /** Days covered by the `/internships/new` page. */
 export const NEW_THIS_WEEK_DAYS = 7;
-const NEW_THIS_WEEK_PER_DAY = 24;
+const NEW_THIS_WEEK_PER_DAY = 12;
 
 export type NewThisWeekDay = {
   /** UTC calendar day Timley first saw these roles, `YYYY-MM-DD`. */
@@ -2678,12 +2708,15 @@ export type NewThisWeek = {
   days: NewThisWeekDay[];
 };
 
-const NEW_THIS_WEEK_DAY_LABEL = new Intl.DateTimeFormat("en-US", {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
+// Creating a formatter is slow, so wait until a page shows one.
+let dayLabelFormat: Intl.DateTimeFormat | undefined;
+
+function dayLabel(date: string): string {
+  dayLabelFormat ??= new Intl.DateTimeFormat("en-US", {
+    weekday: "short", month: "short", day: "numeric", timeZone: "UTC",
+  });
+  return dayLabelFormat.format(new Date(`${date}T00:00:00.000Z`));
+}
 
 /**
  * Every public, active role Timley first saw in the last seven days, grouped by
@@ -2713,7 +2746,7 @@ export function getNewThisWeek(options: GetJobOptions & { perDay?: number } = {}
     const date = new Date(utcDayStart(new Date(job.firstSeenAt))).toISOString().slice(0, 10);
     let day = days.at(-1);
     if (!day || day.date !== date) {
-      day = { date, label: NEW_THIS_WEEK_DAY_LABEL.format(new Date(`${date}T00:00:00.000Z`)), total: 0, items: [] };
+      day = { date, label: dayLabel(date), total: 0, items: [] };
       days.push(day);
     }
     day.total += 1;

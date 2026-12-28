@@ -80,6 +80,7 @@ function displayRecencyLabel(
 function recencyTone(label: string): RecencyTone {
   const normalized = label.toLowerCase();
   if (normalized === "just now" || normalized === "today") return "newest";
+  if (normalized === "yesterday") return "fresh";
 
   const age = normalized.match(/^(\d+)\s+(minute|hour|day|week|month|year)s?\s+ago$/);
   if (!age) return "old";
@@ -130,9 +131,9 @@ export function Recency({
 
 export const FOUND_TIME_HINT = "When Timley first saw this role in a source it checks";
 
-/** Secondary "Found by Timley 3 hours ago" line shown next to a posting date. */
+/** Secondary "Found 3 hours ago" line shown next to a posting date. */
 export function FoundTime({ label, timestamp }: { label: string; timestamp?: string }) {
-  const visibleLabel = `Found by Timley ${label.toLowerCase()}`;
+  const visibleLabel = `Found ${label.toLowerCase()}`;
   const dateTime = timestamp && Number.isFinite(Date.parse(timestamp)) ? timestamp : undefined;
   return (
     <span className="found-time" title={FOUND_TIME_HINT}>

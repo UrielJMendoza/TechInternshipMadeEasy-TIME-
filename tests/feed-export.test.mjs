@@ -11,6 +11,7 @@ import {
   MAX_ATTEMPTS,
   PAGE_SIZE,
   PUBLIC_JOB_FIELDS,
+  publicRow,
   RETENTION_DAYS,
   runExport,
   shardRows,
@@ -118,6 +119,15 @@ test("pages are read completely and captured before the export began", async () 
   assert.equal(exported.capturedAt, "2026-09-28T06:50:00.000Z");
 });
 
+test("the export leaves out employer checks and columns the website never reads", () => {
+  const verified = { status: "verified", title: "Software Engineer Intern" };
+  assert.deepEqual(publicRow({ id: "a", updated_at: "2026-09-28T00:00:00Z", employer_evidence: verified }),
+    { id: "a", employer_evidence: verified });
+  for (const evidence of [{ status: "unsupported" }, { status: "retry" }, null, undefined]) {
+    assert.deepEqual(publicRow({ id: "b", employer_evidence: evidence }), { id: "b", employer_evidence: null });
+  }
+});
+
 test("a statement timeout or network blip is retried with backoff instead of falling back", async () => {
   const rows = Array.from({ length: 600 }, (_, index) => row(index));
   // First page: 500 (statement timeout) then 503; second page: one network error.
@@ -128,7 +138,7 @@ test("a statement timeout or network blip is retried with backoff instead of fal
     sleep: async (ms) => { delays.push(ms); },
   });
   assert.equal(exported.rows.length, 600);
-  assert.deepEqual(exported.rows, rows);
+  assert.deepEqual(exported.rows, rows.map(publicRow));
   assert.equal(requests.length, Math.ceil(600 / PAGE_SIZE) + 3);
   assert.deepEqual(delays, [2000, 4000, 2000]);
 });

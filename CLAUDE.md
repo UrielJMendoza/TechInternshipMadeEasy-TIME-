@@ -15,6 +15,8 @@ Read `README.md` and `docs/operations.md` first. This file records the owner's s
 - CI passing is not enough: check the Vercel deployment state for the pushed commit.
 - `tests/live-jobs.test.mjs` loads `lib/jobs/live.ts` with `stripTypeScriptTypes`. Use only erasable TypeScript there (no parameter properties or enums), and add any new import to the test's import rewrites.
 - Supabase 402 means the organization hit a plan quota. The site keeps serving the bundled snapshot, and `/api/health/jobs` reports `lastFailureCode`.
+- Vercel 402 with `x-vercel-error: DEPLOYMENT_DISABLED` means the account used up a plan allowance, and every site on it is offline. It happened on December 19, 2026, with Timley's feed refresh the likely main cause. See "Vercel CPU and shared caching" in `docs/operations.md` before changing the refresh path, cache headers or job links.
+- Never edit a feed row or mapped job in place. `lib/jobs/live.ts` and `lib/jobs/index.ts` reuse work by object identity, so an in-place edit would keep serving the old result.
 - Deploy the importer through the `Deploy ingest function` workflow, not by pasting files into a deploy tool: the source is about 170 KB across 24 files. Merging an importer change to production runs it automatically.
 
 ## Checks

@@ -7,7 +7,10 @@ const lookup=path=>types[extname(path)];
 const root=resolve('.vercel/output/static');
 const {default:handler}=await import('../.vercel/output/functions/__server.func/index.mjs');
 const config=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'));
-const headers=Object.fromEntries(config.headers.flatMap(rule=>rule.headers.map(h=>[h.key,h.value])));
+// Like Vercel, apply only the rules that match the path. The API policy blocks
+// every script, so sending it with pages would leave them without JavaScript.
+const rules=config.headers.map(rule=>({matches:new RegExp(`^${rule.source}$`),headers:rule.headers.map(h=>[h.key.toLowerCase(),h.value])}));
+const headersFor=path=>Object.fromEntries(rules.filter(rule=>rule.matches.test(path)).flatMap(rule=>rule.headers));
 const server=createServer(async(req,res)=>{
   try {
     const url=new URL(req.url,'http://localhost:4174');
@@ -19,7 +22,7 @@ const server=createServer(async(req,res)=>{
       const request=new Request(url,{method:req.method,headers:req.headers,...(['GET','HEAD'].includes(req.method)?{}:{body:Readable.toWeb(req),duplex:'half'})});
       response=await handler.fetch(request,{waitUntil:promise=>promise.catch(console.error)});
     }
-    res.writeHead(response.status,{...headers,...Object.fromEntries(response.headers)});
+    res.writeHead(response.status,{...headersFor(url.pathname),...Object.fromEntries(response.headers)});
     if(response.body) Readable.fromWeb(response.body).pipe(res); else res.end();
   } catch(error) {console.error(error);res.writeHead(500);res.end('Preview error');}
 });

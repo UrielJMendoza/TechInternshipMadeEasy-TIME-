@@ -491,14 +491,16 @@ function optionalCanonicalTimestamp(
  */
 export function normalizeAtsHostname(value: string | null | undefined): string | null {
   if (!value) return null;
-  let hostname: string;
   try {
-    const candidate = value.includes("://") ? value : `https://${value}`;
-    hostname = new URL(candidate).hostname.toLowerCase().replace(/\.$/, "");
+    return canonicalAtsHostname(new URL(value.includes("://") ? value : `https://${value}`).hostname);
   } catch {
     return null;
   }
-  hostname = hostname.replace(/^www\./, "");
+}
+
+/** `normalizeAtsHostname` for a hostname that a URL parser already produced. */
+export function canonicalAtsHostname(parsedHostname: string): string | null {
+  const hostname = parsedHostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
 
   if (/^(?:boards|job-boards|job-boards\.eu)\.greenhouse\.io$/.test(hostname)) {
     return "greenhouse.io";
@@ -519,12 +521,24 @@ export function normalizeAtsHostname(value: string | null | undefined): string |
   return hostname || null;
 }
 
+// The same few thousand names are normalized for every listing and page.
+const EMPLOYER_NAMES = new Map<string, string | null>();
+
 /** Conservative normalization; explicit canonical employer IDs are preferred. */
 export function normalizeEmployer(value: string | null | undefined): string | null {
   if (!value) return null;
+  const known = EMPLOYER_NAMES.get(value);
+  if (known !== undefined) return known;
+  if (EMPLOYER_NAMES.size >= 10_000) EMPLOYER_NAMES.clear();
+  const normalized = normalizeEmployerName(value);
+  EMPLOYER_NAMES.set(value, normalized);
+  return normalized;
+}
+
+function normalizeEmployerName(value: string): string | null {
   const normalized = value
     .normalize("NFKC")
-    .toLocaleLowerCase("en-US")
+    .toLowerCase()
     .replace(/&/g, " and ")
     .replace(/[’']/g, "")
     .replace(/[^a-z0-9]+/g, " ")
@@ -548,7 +562,8 @@ export function normalizeRequisitionId(value: string | null | undefined): string
 }
 
 export function isTruncatedJobTitle(value: string): boolean {
-  return /(?:\.{3}|…)(?:\s*)$/u.test(value.normalize("NFKC").trim());
+  // NFKC spells the ellipsis character as three periods.
+  return value.normalize("NFKC").trimEnd().endsWith("...");
 }
 
 function hasExplicitEarlyCareerEvidence(title: string): boolean {
@@ -835,13 +850,19 @@ export type JobSortTuple = {
   id: string;
 };
 
+/** Compare two timestamps. The canonical UTC form already sorts as text. */
+function isEarlier(a: string, b: string): boolean {
+  const canonical = a.length === 24 && b.length === 24 && a.endsWith("Z") && b.endsWith("Z");
+  return canonical ? a < b : Date.parse(a) < Date.parse(b);
+}
+
 export function getJobSortTuple(job: CanonicalJob): JobSortTuple {
   const usesVerifiedDate = Boolean(
     job.employerPostedAt && job.dateProvenance === "employer-verified",
   );
   return {
     sortAt: usesVerifiedDate ? job.employerPostedAt! :
-      job.employerPostedAt && Date.parse(job.employerPostedAt) < Date.parse(job.firstSeenAt)
+      job.employerPostedAt && isEarlier(job.employerPostedAt, job.firstSeenAt)
         ? job.employerPostedAt : job.firstSeenAt,
     freshnessKind: usesVerifiedDate
       ? "posted"
@@ -865,8 +886,23 @@ export function compareJobsNewestFirst(a: CanonicalJob, b: CanonicalJob): number
   return compareSortTuples(getJobSortTuple(a), getJobSortTuple(b));
 }
 
+/**
+ * Sort by a key computed once per job. Sort keys parse dates, so computing
+ * them inside the comparator repeats that work for every comparison.
+ */
+function sortJobsBy<Key>(
+  jobs: readonly CanonicalJob[],
+  keyFor: (job: CanonicalJob) => Key,
+  compare: (a: Key, b: Key) => number,
+): CanonicalJob[] {
+  return jobs
+    .map((job) => ({ job, key: keyFor(job) }))
+    .sort((a, b) => compare(a.key, b.key))
+    .map(({ job }) => job);
+}
+
 export function sortJobsNewestFirst(jobs: readonly CanonicalJob[]): CanonicalJob[] {
-  return [...jobs].sort(compareJobsNewestFirst);
+  return sortJobsBy(jobs, getJobSortTuple, compareSortTuples);
 }
 
 export type FeedSortTuple = JobSortTuple & {
@@ -910,9 +946,8 @@ export function sortJobsForFeed(
   jobs: readonly CanonicalJob[],
   now: string | Date,
 ): CanonicalJob[] {
-  return [...jobs].sort((a, b) =>
-    compareFeedSortTuples(getFeedSortTuple(a, now), getFeedSortTuple(b, now))
-  );
+  const reference = asDate(now, "now");
+  return sortJobsBy(jobs, (job) => getFeedSortTuple(job, reference), compareFeedSortTuples);
 }
 
 type SearchParamRecord = Record<string, string | string[] | undefined>;
@@ -1368,10 +1403,13 @@ export type DemoSnapshot = {
 const SNAPSHOT_CACHE = new Map<string, DemoSnapshot>();
 const SNAPSHOT_REVISION_CACHE = new WeakMap<DemoSnapshot, string>();
 
-function getSnapshotRevision(snapshot: DemoSnapshot): string {
-  const cached = SNAPSHOT_REVISION_CACHE.get(snapshot);
+// Refreshes reuse the objects of unchanged jobs, so their hashes carry over.
+const JOB_REVISION_CACHE = new WeakMap<CanonicalJob, string>();
+
+function getJobRevision(job: CanonicalJob): string {
+  const cached = JOB_REVISION_CACHE.get(job);
   if (cached) return cached;
-  const revisionMaterial = snapshot.jobs.map((job) => [
+  const revision = fnv1a64([
     job.id,
     job.active ? "1" : "0",
     job.normalizedEmployer,
@@ -1391,10 +1429,29 @@ function getSnapshotRevision(snapshot: DemoSnapshot): string {
     job.contributingSourceIds.join(","),
     job.majorIds?.join(",") ?? "",
     job.nicheIds?.join(",") ?? "",
-  ].join("\u001f")).join("\u001e");
-  const revision = fnv1a64(revisionMaterial);
+  ].join("\u001f"));
+  JOB_REVISION_CACHE.set(job, revision);
+  return revision;
+}
+
+function getSnapshotRevision(snapshot: DemoSnapshot): string {
+  const cached = SNAPSHOT_REVISION_CACHE.get(snapshot);
+  if (cached) return cached;
+  const revision = fnv1a64(snapshot.jobs.map(getJobRevision).join(""));
   SNAPSHOT_REVISION_CACHE.set(snapshot, revision);
   return revision;
+}
+
+/** Compute a value once per snapshot. Snapshots are immutable and replaced every few minutes. */
+function oncePerSnapshot<Value>(compute: (snapshot: DemoSnapshot) => Value): (snapshot: DemoSnapshot) => Value {
+  const values = new WeakMap<DemoSnapshot, { value: Value }>();
+  return (snapshot) => {
+    const known = values.get(snapshot);
+    if (known) return known.value;
+    const value = compute(snapshot);
+    values.set(snapshot, { value });
+    return value;
+  };
 }
 
 export function getDemoSnapshotAt(now: string | Date = new Date()): string {
@@ -1539,24 +1596,64 @@ function searchClauses(query: string): SearchClause[] {
   return clauses;
 }
 
-function searchTermsMatch(query: string, fields: readonly string[]): boolean {
-  const normalizedFields = fields.map(normalizeTechnicalSearchText);
-  const available = normalizedFields.join(" ").split(" ").filter(Boolean);
-  const exactTechnicalTerms = new Set(["cplusplus", "csharp", "dotnet", "sre"]);
-  return searchClauses(query).every((clause) => {
-    if (clause.phrase) {
-      return normalizedFields.some((field) =>
-        ` ${field} `.includes(` ${clause.value} `)
-      );
-    }
-    return clause.value.split(" ").filter(Boolean).every((term) =>
-      available.some((word) =>
-        exactTechnicalTerms.has(term) || term.length <= 2
-          ? word === term
-          : word.startsWith(term)
-      )
-    );
-  });
+const EXACT_TECHNICAL_TERMS = new Set(["cplusplus", "csharp", "dotnet", "sre"]);
+
+type SearchText = { fields: readonly string[]; words: readonly string[] };
+const SEARCH_TEXT_CACHE = new WeakMap<CanonicalJob, SearchText>();
+
+/** A job's normalized searchable text, prepared once and shared by every query. */
+function searchTextFor(job: CanonicalJob): SearchText {
+  const cached = SEARCH_TEXT_CACHE.get(job);
+  if (cached) return cached;
+  const fields = [
+    job.title,
+    job.companyName,
+    job.category,
+    job.team ?? "",
+    locationSearchText(job.location),
+    job.roleLevel === "New grad" ? "new grad graduate entry level" : "intern internship",
+    /\bsoftware\s+engineer/i.test(job.title) ? "swe" : "",
+    /\bmachine\s+learning/i.test(job.title) ? "ml" : "",
+    /\bsite\s+reliability/i.test(`${job.title} ${job.team ?? ""}`) ? "sre" : "",
+  ].map(normalizeTechnicalSearchText);
+  const text = { fields, words: [...new Set(fields.join(" ").split(" ").filter(Boolean))] };
+  SEARCH_TEXT_CACHE.set(job, text);
+  return text;
+}
+
+function searchClauseMatches(clause: SearchClause, text: SearchText): boolean {
+  if (clause.phrase) {
+    return text.fields.some((field) => ` ${field} `.includes(` ${clause.value} `));
+  }
+  return clause.value.split(" ").filter(Boolean).every((term) =>
+    text.words.some((word) =>
+      EXACT_TECHNICAL_TERMS.has(term) || term.length <= 2
+        ? word === term
+        : word.startsWith(term)
+    )
+  );
+}
+
+const WORKPLACE_TERMS: ReadonlyMap<string, CanonicalJob["workplace"]> = new Map([
+  ["remote", "Remote"], ["hybrid", "Hybrid"], ["onsite", "On-site"], ["on site", "On-site"],
+]);
+
+/** Parse a search once, then test it against any number of jobs. */
+function keywordMatcher(query: string): (job: CanonicalJob) => boolean {
+  const workplaces: CanonicalJob["workplace"][] = [];
+  const clauses: SearchClause[] = [];
+  for (const clause of searchClauses(query)) {
+    const workplace = clause.phrase ? undefined : WORKPLACE_TERMS.get(clause.value);
+    if (workplace) workplaces.push(workplace);
+    // Normalizing can expose another alias, such as dot_net becoming "dot net".
+    else clauses.push(...searchClauses(clause.phrase ? `"${clause.value}"` : clause.value));
+  }
+  return (job) => {
+    if (workplaces.some((workplace) => job.workplace !== workplace)) return false;
+    if (!clauses.length) return true;
+    const text = searchTextFor(job);
+    return clauses.every((clause) => searchClauseMatches(clause, text));
+  };
 }
 
 // Keep state directory counts and search results on the same matching rule.
@@ -1580,14 +1677,32 @@ function locationStateMatcher(location: string) {
   };
 }
 
-function locationTermsMatch(query: string, location: string): boolean {
-  const matchesState = locationStateMatcher(location);
-  let available: string[] | undefined;
-  return normalizeForSearch(query).split(" ").filter(Boolean).every((term) => {
-    if (US_STATE_NAME_BY_ABBREVIATION.has(term)) return matchesState(term);
-    available ??= normalizeForSearch(locationSearchText(location)).split(" ").filter(Boolean);
-    return available.some((word) => term.length <= 2 ? word === term : word.startsWith(term));
-  });
+type LocationText = { matchesState: (code: string) => boolean; words: () => readonly string[] };
+
+function prepareLocation(location: string): LocationText {
+  let words: string[] | undefined;
+  return {
+    matchesState: locationStateMatcher(location),
+    words: () => words ??= normalizeForSearch(locationSearchText(location)).split(" ").filter(Boolean),
+  };
+}
+
+const LOCATION_TEXT_CACHE = new WeakMap<CanonicalJob, LocationText>();
+
+function locationTextFor(job: CanonicalJob): LocationText {
+  let text = LOCATION_TEXT_CACHE.get(job);
+  if (!text) LOCATION_TEXT_CACHE.set(job, text = prepareLocation(job.location));
+  return text;
+}
+
+function locationTerms(query: string): string[] {
+  return normalizeForSearch(query).split(" ").filter(Boolean);
+}
+
+function locationMatches(terms: readonly string[], location: LocationText): boolean {
+  return terms.every((term) => US_STATE_NAME_BY_ABBREVIATION.has(term)
+    ? location.matchesState(term)
+    : location.words().some((word) => term.length <= 2 ? word === term : word.startsWith(term)));
 }
 
 function matchesMajor(job: CanonicalJob, major: JobMajorFilter): boolean {
@@ -1715,7 +1830,7 @@ function titleTerms(title: string): string[] {
 }
 
 /** Only suggest terms actually mentioned in public listings. */
-export function getJobTerms(snapshot: DemoSnapshot): string[] {
+export const getJobTerms = oncePerSnapshot((snapshot): string[] => {
   const terms = new Set<string>();
   for (const job of snapshot.jobs) {
     if (!job.active || job.firstSeenAt > snapshot.asOf || !isPubliclyEligible(job)) continue;
@@ -1727,7 +1842,7 @@ export function getJobTerms(snapshot: DemoSnapshot): string[] {
     return Number(year) * 4 + order.indexOf(season);
   }
   return [...terms].sort((a, b) => rank(a) - rank(b));
-}
+});
 
 export type PayScale = { unit: "hour" | "year"; min: number; max: number };
 
@@ -1779,6 +1894,15 @@ function summarizePay(values: number[], floors: number[]): PayBand {
 }
 
 export function getPaySummary(snapshot: DemoSnapshot, level: JobLevelFilter = "all"): PaySummary {
+  const summaries = paySummaries(snapshot);
+  let summary = summaries.get(level);
+  if (!summary) summaries.set(level, summary = summarizePayFor(snapshot, level));
+  return summary;
+}
+
+const paySummaries = oncePerSnapshot(() => new Map<JobLevelFilter, PaySummary>());
+
+function summarizePayFor(snapshot: DemoSnapshot, level: JobLevelFilter): PaySummary {
   let total = 0, listed = 0;
   const hour: number[] = [], year: number[] = [];
   for (const job of snapshot.jobs) {
@@ -1799,75 +1923,42 @@ export function getPaySummary(snapshot: DemoSnapshot, level: JobLevelFilter = "a
   };
 }
 
-function matchesFilters(job: CanonicalJob, filters: JobFilters, evaluatedAt: string): boolean {
-  if (filters.pay && !payMatches(job, filters.pay)) return false;
-  if (filters.term && !titleTerms(job.title).includes(filters.term)) return false;
-  if (filters.fresh && (!isNewListing(job, evaluatedAt) || isPossiblyClosed(job, evaluatedAt))) return false;
-  if (
-    filters.company &&
-    normalizeEmployer(job.companyName) !== normalizeEmployer(filters.company)
-  ) {
-    return false;
-  }
-  if (
-    filters.level === "internship" && job.roleLevel !== "Internship" ||
-    filters.level === "new-grad" && job.roleLevel !== "New grad"
-  ) {
-    return false;
-  }
-  if (!matchesMajor(job, filters.major) || !matchesNiche(job, filters.niche)) {
-    return false;
-  }
-  if (filters.remote && job.workplace !== "Remote") return false;
-  if (filters.sponsorship && job.sponsorship !== "Confirmed") return false;
-  if (
-    filters.unrestricted &&
-    (job.listedRestriction || job.sponsorship === "Not offered")
-  ) {
-    return false;
-  }
-  if (
-    filters.source &&
-    !job.contributingSourceIds.includes(filters.source as SourceId)
-  ) {
-    return false;
-  }
-  if (filters.location) {
-    if (!locationTermsMatch(filters.location, job.location)) return false;
-  }
-  if (filters.q) {
-    const aliases = [
-      job.roleLevel === "New grad" ? "new grad graduate entry level" : "intern internship",
-      /\bsoftware\s+engineer/i.test(job.title) ? "swe" : "",
-      /\bmachine\s+learning/i.test(job.title) ? "ml" : "",
-      /\bsite\s+reliability/i.test(`${job.title} ${job.team ?? ""}`) ? "sre" : "",
-    ];
-    const searchableFields = [
-      job.title,
-      job.companyName,
-      job.category,
-      job.team ?? "",
-      locationSearchText(job.location),
-      ...aliases,
-    ];
-    for (const clause of searchClauses(filters.q)) {
-      if (!clause.phrase && clause.value === "remote") {
-        if (job.workplace !== "Remote") return false;
-        continue;
-      }
-      if (!clause.phrase && clause.value === "hybrid") {
-        if (job.workplace !== "Hybrid") return false;
-        continue;
-      }
-      if (!clause.phrase && (clause.value === "onsite" || clause.value === "on site")) {
-        if (job.workplace !== "On-site") return false;
-        continue;
-      }
-      const serializedClause = clause.phrase ? `"${clause.value}"` : clause.value;
-      if (!searchTermsMatch(serializedClause, searchableFields)) return false;
+/** Prepare the filters once; the returned test runs for every job in the feed. */
+function filterMatcher(filters: JobFilters, evaluatedAt: string): (job: CanonicalJob) => boolean {
+  const company = filters.company ? normalizeEmployer(filters.company) : undefined;
+  const places = filters.location ? locationTerms(filters.location) : undefined;
+  const matchesKeywords = filters.q ? keywordMatcher(filters.q) : undefined;
+  return (job) => {
+    if (filters.pay && !payMatches(job, filters.pay)) return false;
+    if (filters.term && !titleTerms(job.title).includes(filters.term)) return false;
+    if (filters.fresh && (!isNewListing(job, evaluatedAt) || isPossiblyClosed(job, evaluatedAt))) return false;
+    if (company !== undefined && normalizeEmployer(job.companyName) !== company) return false;
+    if (
+      filters.level === "internship" && job.roleLevel !== "Internship" ||
+      filters.level === "new-grad" && job.roleLevel !== "New grad"
+    ) {
+      return false;
     }
-  }
-  return true;
+    if (!matchesMajor(job, filters.major) || !matchesNiche(job, filters.niche)) {
+      return false;
+    }
+    if (filters.remote && job.workplace !== "Remote") return false;
+    if (filters.sponsorship && job.sponsorship !== "Confirmed") return false;
+    if (
+      filters.unrestricted &&
+      (job.listedRestriction || job.sponsorship === "Not offered")
+    ) {
+      return false;
+    }
+    if (
+      filters.source &&
+      !job.contributingSourceIds.includes(filters.source as SourceId)
+    ) {
+      return false;
+    }
+    if (places && !locationMatches(places, locationTextFor(job))) return false;
+    return !matchesKeywords || matchesKeywords(job);
+  };
 }
 
 /** Found-time labels only show for roles Timley first saw within this many days. */
@@ -1981,6 +2072,7 @@ export function queryJobs(
   if (decodedCursor && snapshot.asOf !== decodedCursor.asOf) {
     throw new InvalidCursorError("The cursor does not belong to this snapshot");
   }
+  const matches = filterMatcher(filters, evaluatedAt);
   const snapshotRevision = getSnapshotRevision(snapshot);
   if (decodedCursor && snapshotRevision !== decodedCursor.snapshotRevision) {
     throw new InvalidCursorError("The jobs changed since this page was loaded");
@@ -1991,7 +2083,7 @@ export function queryJobs(
         job.active &&
         job.firstSeenAt <= asOf &&
         isPubliclyEligible(job) &&
-        matchesFilters(job, filters, evaluatedAt),
+        matches(job),
     ),
     evaluatedAt,
   );
@@ -2047,22 +2139,21 @@ export function getNewestFoundJobs(
     "asOf",
   );
   const snapshot = options.snapshot ?? resolveSnapshot(asOf, now);
-  const items = snapshot.jobs
-    .filter(
-      (job) =>
-        job.active &&
-        job.firstSeenAt <= asOf &&
-        isPubliclyEligible(job) &&
-        matchesFilters(job, filters, now),
-    )
-    .sort((a, b) =>
-      a.firstSeenAt !== b.firstSeenAt
-        ? (a.firstSeenAt > b.firstSeenAt ? -1 : 1)
-        : lexicalCompare(a.id, b.id),
-    )
-    // Like Newest listings: roles posted 60+ days ago (e.g. a backfill Timley just
-    // found) come after every current one instead of crowding out new postings.
-    .sort((a, b) => Number(isPossiblyClosed(a, now)) - Number(isPossiblyClosed(b, now)))
+  const matches = filterMatcher(filters, now);
+  const found = snapshot.jobs.filter(
+    (job) =>
+      job.active &&
+      job.firstSeenAt <= asOf &&
+      isPubliclyEligible(job) &&
+      matches(job),
+  );
+  // Like Newest listings: roles posted 60+ days ago (e.g. a backfill Timley just
+  // found) come after every current one instead of crowding out new postings.
+  const items = sortJobsBy(
+    found,
+    (job) => ({ firstSeenAt: job.firstSeenAt, id: job.id, possiblyClosed: isPossiblyClosed(job, now) }),
+    (a, b) => Number(a.possiblyClosed) - Number(b.possiblyClosed) || compareDiscovery(a, b),
+  )
     .slice(0, normalizeLimit(options.limit))
     .map((job) => toListItem(job, now));
   return { items, asOf };
@@ -2201,13 +2292,14 @@ export function queryDiscoveredSince(
       ? "quiet"
       : "current";
 
+  const matches = filterMatcher(filters, now);
   const matching = snapshot.jobs
     .filter((job) =>
       job.active &&
       job.firstSeenAt > since &&
       job.firstSeenAt <= coveredThrough &&
       isPubliclyEligible(job) &&
-      matchesFilters(job, filters, now),
+      matches(job),
     )
     .sort(compareDiscovery);
   const remaining = cursor
@@ -2312,17 +2404,20 @@ export function getJobById(
   return job ? toListItem(job, now) : null;
 }
 
+type NewestPostedKey = JobSortTuple & { firstSeenAt: string; possiblyClosed: boolean };
+
 /**
  * Homepage order: newest date first. Sources often report a date without a time,
  * so many listings share a day; among those, the one Timley found most recently
  * comes first (not the company name, which made the section read A to Z).
+ * Postings that may be closed only fill the list after every current one, so a
+ * stale bundled snapshot still shows (tagged) cards instead of an empty section.
  */
-function compareNewestPosted(a: CanonicalJob, b: CanonicalJob): number {
-  const left = getJobSortTuple(a);
-  const right = getJobSortTuple(b);
-  if (left.sortAt !== right.sortAt) return left.sortAt > right.sortAt ? -1 : 1;
+function compareNewestPosted(a: NewestPostedKey, b: NewestPostedKey): number {
+  if (a.possiblyClosed !== b.possiblyClosed) return Number(a.possiblyClosed) - Number(b.possiblyClosed);
+  if (a.sortAt !== b.sortAt) return a.sortAt > b.sortAt ? -1 : 1;
   if (a.firstSeenAt !== b.firstSeenAt) return a.firstSeenAt > b.firstSeenAt ? -1 : 1;
-  return compareSortTuples(left, right);
+  return compareSortTuples(a, b);
 }
 
 /** Related roles use the public snapshot, never a student's application history. */
@@ -2364,15 +2459,15 @@ export function getNewestPostedJobs(
   const snapshot = options.snapshot ?? resolveSnapshot(options.asOf, now);
   const dayStart = utcDayStart(asDate(now, "now"));
   const limit = normalizeLimit(options.limit ?? 6);
-  return snapshot.jobs
-    .filter((job) => {
-      if (!job.active || !isPubliclyEligible(job) || !job.employerPostedAt) return false;
-      return !options.todayOnly || Date.parse(job.employerPostedAt) >= dayStart;
-    })
-    .sort(compareNewestPosted)
-    // Postings that may be closed only fill the list after every current one, so
-    // a stale bundled snapshot still shows (tagged) cards instead of an empty section.
-    .sort((a, b) => Number(isPossiblyClosed(a, now)) - Number(isPossiblyClosed(b, now)))
+  const posted = snapshot.jobs.filter((job) => {
+    if (!job.active || !isPubliclyEligible(job) || !job.employerPostedAt) return false;
+    return !options.todayOnly || Date.parse(job.employerPostedAt) >= dayStart;
+  });
+  return sortJobsBy(posted, (job) => ({
+    ...getJobSortTuple(job),
+    firstSeenAt: job.firstSeenAt,
+    possiblyClosed: isPossiblyClosed(job, now),
+  }), compareNewestPosted)
     .slice(0, limit)
     .map((job) => toListItem(job, now));
 }
@@ -2458,9 +2553,11 @@ export type CompanyPageEntry = {
  * Every employer with at least one public, active listing, for company pages
  * and the sitemap. Uses the same eligibility rules as the feed.
  */
-export function getCompanyPages(options: GetJobOptions = {}): CompanyPageEntry[] {
-  const now = canonicalTimestamp(options.now ?? new Date(), "now");
-  const snapshot = options.snapshot ?? resolveSnapshot(options.asOf, now);
+export function getCompanyPages(options: GetJobOptions = {}): readonly CompanyPageEntry[] {
+  return companyPages(options.snapshot ?? resolveSnapshot(options.asOf, options.now ?? new Date()));
+}
+
+const companyPages = oncePerSnapshot((snapshot): readonly CompanyPageEntry[] => {
   const companies = new Map<string, CompanyPageEntry>();
   for (const job of snapshot.jobs) {
     if (!job.active || !isPubliclyEligible(job)) continue;
@@ -2483,7 +2580,7 @@ export function getCompanyPages(options: GetJobOptions = {}): CompanyPageEntry[]
     });
   }
   return [...companies.values()].sort((a, b) => a.slug.localeCompare(b.slug, "en-US"));
-}
+});
 
 export type StatePageEntry = {
   slug: string;
@@ -2503,9 +2600,11 @@ function titleCaseStateName(name: string): string {
  * `/internships/in/<state>` pages and the sitemap. Matching uses the same
  * location filter as `/jobs?location=CO`, so the counts agree with the page.
  */
-export function getStatePages(options: GetJobOptions = {}): StatePageEntry[] {
-  const now = canonicalTimestamp(options.now ?? new Date(), "now");
-  const snapshot = options.snapshot ?? resolveSnapshot(options.asOf, now);
+export function getStatePages(options: GetJobOptions = {}): readonly StatePageEntry[] {
+  return statePages(options.snapshot ?? resolveSnapshot(options.asOf, options.now ?? new Date()));
+}
+
+const statePages = oncePerSnapshot((snapshot): readonly StatePageEntry[] => {
   const jobs = snapshot.jobs.filter((job) => job.active && isPubliclyEligible(job));
   const locations = new Map<string, ReturnType<typeof locationStateMatcher>>();
   for (const { location } of jobs) {
@@ -2526,7 +2625,7 @@ export function getStatePages(options: GetJobOptions = {}): StatePageEntry[] {
     }
   }
   return states.sort((a, b) => a.slug.localeCompare(b.slug, "en-US"));
-}
+});
 
 export type CategoryPageEntry = {
   /** URL segment: the jobs-page specialization id, e.g. `software-engineering`. */
@@ -2544,9 +2643,11 @@ export type CategoryPageEntry = {
  * `/internships/category/<slug>` pages and the sitemap. Matching uses the same
  * major/niche filter as `/jobs`, so the counts agree with the page.
  */
-export function getCategoryPages(options: GetJobOptions = {}): CategoryPageEntry[] {
-  const now = canonicalTimestamp(options.now ?? new Date(), "now");
-  const snapshot = options.snapshot ?? resolveSnapshot(options.asOf, now);
+export function getCategoryPages(options: GetJobOptions = {}): readonly CategoryPageEntry[] {
+  return categoryPages(options.snapshot ?? resolveSnapshot(options.asOf, options.now ?? new Date()));
+}
+
+const categoryPages = oncePerSnapshot((snapshot): readonly CategoryPageEntry[] => {
   const jobs = snapshot.jobs.filter((job) => job.active && isPubliclyEligible(job));
   const categories: CategoryPageEntry[] = [];
   for (const major of JOB_MAJOR_OPTIONS) {
@@ -2567,7 +2668,7 @@ export function getCategoryPages(options: GetJobOptions = {}): CategoryPageEntry
     }
   }
   return categories.sort((a, b) => a.slug.localeCompare(b.slug, "en-US"));
-}
+});
 
 /** The category page entry for a URL segment such as `data-ml`, or null when it has no active roles. */
 export function findCategoryPage(slug: string, options: GetJobOptions = {}): CategoryPageEntry | null {
@@ -2589,7 +2690,7 @@ export function findCompanyPage(slug: string, options: GetJobOptions = {}): Comp
 
 /** Days covered by the `/internships/new` page. */
 export const NEW_THIS_WEEK_DAYS = 7;
-const NEW_THIS_WEEK_PER_DAY = 24;
+const NEW_THIS_WEEK_PER_DAY = 12;
 
 export type NewThisWeekDay = {
   /** UTC calendar day Timley first saw these roles, `YYYY-MM-DD`. */
@@ -2607,12 +2708,15 @@ export type NewThisWeek = {
   days: NewThisWeekDay[];
 };
 
-const NEW_THIS_WEEK_DAY_LABEL = new Intl.DateTimeFormat("en-US", {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
+// Creating a formatter is slow, so wait until a page shows one.
+let dayLabelFormat: Intl.DateTimeFormat | undefined;
+
+function dayLabel(date: string): string {
+  dayLabelFormat ??= new Intl.DateTimeFormat("en-US", {
+    weekday: "short", month: "short", day: "numeric", timeZone: "UTC",
+  });
+  return dayLabelFormat.format(new Date(`${date}T00:00:00.000Z`));
+}
 
 /**
  * Every public, active role Timley first saw in the last seven days, grouped by
@@ -2642,7 +2746,7 @@ export function getNewThisWeek(options: GetJobOptions & { perDay?: number } = {}
     const date = new Date(utcDayStart(new Date(job.firstSeenAt))).toISOString().slice(0, 10);
     let day = days.at(-1);
     if (!day || day.date !== date) {
-      day = { date, label: NEW_THIS_WEEK_DAY_LABEL.format(new Date(`${date}T00:00:00.000Z`)), total: 0, items: [] };
+      day = { date, label: dayLabel(date), total: 0, items: [] };
       days.push(day);
     }
     day.total += 1;
@@ -2652,7 +2756,7 @@ export function getNewThisWeek(options: GetJobOptions & { perDay?: number } = {}
 }
 
 /** Public terms only. Use the same visibility rules as the feed, with no extra reads. */
-export function getSearchSuggestions(snapshot: DemoSnapshot) {
+export const getSearchSuggestions = oncePerSnapshot((snapshot) => {
   type Entry = { name: string; count: number };
   const titles = new Map<string, Entry>();
   const companies = new Map<string, Entry>();
@@ -2678,7 +2782,7 @@ export function getSearchSuggestions(snapshot: DemoSnapshot) {
     }
     const location = job.location.trim();
     if (!/[;|/]|\d+ locations|^multiple|^remote|^united states$|^usa$|^various/i.test(location) &&
-        location.split(",").length <= 2 && locationTermsMatch(location, location)) {
+        location.split(",").length <= 2 && locationMatches(locationTerms(location), locationTextFor(job))) {
       collect(places, location);
     }
   }
@@ -2688,7 +2792,7 @@ export function getSearchSuggestions(snapshot: DemoSnapshot) {
       .slice(0, limit).map(item => item.name);
   }
   return { titles: popular(titles, 550), companies: popular(companies, 650), places: popular(places, 350) };
-}
+});
 
 /**
  * For empty searches only. Count near misses in the existing snapshot without
@@ -2712,12 +2816,13 @@ export function broaderSearches(filters: JobFilters, snapshot: DemoSnapshot, now
   if (!choices.length) return [];
 
   const fixed = { ...DEFAULT_FILTERS, sponsorship: filters.sponsorship, unrestricted: filters.unrestricted, source: filters.source };
-  const checks = choices.map(({ key }) => ({ ...DEFAULT_FILTERS, [key]: filters[key] }));
+  const matchesFixed = filterMatcher(fixed, now);
+  const checks = choices.map(({ key }) => filterMatcher({ ...DEFAULT_FILTERS, [key]: filters[key] }, now));
   for (const job of snapshot.jobs) {
-    if (!job.active || job.firstSeenAt > snapshot.asOf || !isPubliclyEligible(job) || !matchesFilters(job, fixed, now)) continue;
+    if (!job.active || job.firstSeenAt > snapshot.asOf || !isPubliclyEligible(job) || !matchesFixed(job)) continue;
     let missed = -1;
     for (let i = 0; i < checks.length; i++) {
-      if (matchesFilters(job, checks[i], now)) continue;
+      if (checks[i](job)) continue;
       if (missed !== -1 && !(choices[i].key === "major" && choices[missed].key === "niche")) {
         missed = -2;
         break;

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 
@@ -18,6 +19,10 @@ async function render(pathname = "/", headers = {}, method = "GET", body) {
     { waitUntil() {}, passThroughOnException() {} },
   );
 }
+
+const { jobDetailHref, returnPathFromFragment } = await import(`data:text/javascript;base64,${Buffer.from(
+  stripTypeScriptTypes(await readFile(new URL("../lib/navigation/job-return-path.ts", import.meta.url), "utf8")),
+).toString("base64")}`);
 
 async function htmlFor(pathname) {
   const response = await render(pathname);
@@ -238,33 +243,41 @@ test("shareable filters server-render their active state without a cursor", asyn
 test("job details keep the filtered return path and reject external return targets", async () => {
   const jobs = await htmlFor("/jobs?q=software&remote=true");
   const detailHref = jobs.match(
-    /href="(\/jobs\/job_[a-f0-9]+\?returnTo=[^"]+)"/,
+    /href="(\/jobs\/job_[a-f0-9]+#from=[^"]+)"/,
   )?.[1]?.replaceAll("&amp;", "&");
   assert.ok(detailHref, "a filtered feed card should include a return path");
-
-  const detail = await htmlFor(detailHref);
-  assert.match(
-    detail,
-    /class="back-link" href="\/jobs\?q=software&amp;remote=true#listing-job_[a-f0-9]+"/,
-  );
-  assert.match(detail, /Back to job results/);
-  assert.match(detail, /Match your résumé to this role/);
-  assert.ok(detail.includes('/resume-match?job=' + detailHref.split('/jobs/')[1].split('?')[0]));
-
   const jobId = detailHref.match(/\/jobs\/(job_[a-f0-9]+)/)?.[1];
   assert.ok(jobId);
+  // Fragments stay in the browser, so each job has one address on the server.
+  assert.equal(returnPathFromFragment(new URL(detailHref, "https://timley.dev").hash),
+    `/jobs?q=software&remote=true#listing-${jobId}`);
+  assert.doesNotMatch(jobs, /returnTo=/);
+
+  const detail = await htmlFor(`/jobs/${jobId}`);
+  assert.match(detail, /class="back-link" href="\/jobs"/);
+  assert.match(detail, /Back to job results/);
+  assert.match(detail, /Match your résumé to this role/);
+  assert.ok(detail.includes('/resume-match?job=' + jobId));
+  assert.doesNotMatch(detail, /returnTo=/);
+
+  const old = await render(`/jobs/${jobId}?returnTo=${encodeURIComponent(`/inbox#listing-${jobId}`)}&utm_source=share`);
+  assert.equal(old.status, 308);
+  const moved = new URL(old.headers.get("location"), "http://localhost");
+  assert.equal(moved.pathname + moved.search, `/jobs/${jobId}?utm_source=share`);
+  assert.equal(returnPathFromFragment(moved.hash), `/inbox#listing-${jobId}`);
+
   for (const unsafeReturnPath of [
     "https://evil.example/jobs",
     "//evil.example/jobs",
     "/\\\\evil.example/jobs",
     "/account",
   ]) {
-    const unsafeDetail = await htmlFor(
-      `/jobs/${jobId}?returnTo=${encodeURIComponent(unsafeReturnPath)}`,
-    );
-    assert.match(unsafeDetail, /class="back-link" href="\/jobs"/);
-    assert.doesNotMatch(unsafeDetail, /class="back-link" href="[^"]*evil\.example/);
+    const unsafe = await render(`/jobs/${jobId}?returnTo=${encodeURIComponent(unsafeReturnPath)}`);
+    assert.equal(new URL(unsafe.headers.get("location"), "http://localhost").href, `http://localhost/jobs/${jobId}`);
+    assert.equal(returnPathFromFragment(`#from=${encodeURIComponent(unsafeReturnPath)}`), "/jobs");
   }
+  assert.equal(returnPathFromFragment("#from=%E0%A4%A"), "/jobs", "malformed fragments are ignored");
+  assert.equal(returnPathFromFragment("#main-content"), "/jobs");
 });
 
 test("the old sources route leaves the UI and saved jobs remain local", async () => {
@@ -300,6 +313,9 @@ test("crawl metadata stays canonical and missing routes return a real 404", asyn
   assert.match(robotsResponse.headers.get("content-type") ?? "", /^text\/plain\b/i);
   const robots = await robotsResponse.text();
   assert.match(robots, /Disallow: \/api\//);
+  // Filter combinations are endless and already canonicalize to one page.
+  assert.match(robots, /Disallow: \/jobs\?/);
+  assert.doesNotMatch(robots, /Disallow: \/jobs\/?\s*$/m, "job pages stay crawlable");
   assert.match(robots, /Sitemap: https:\/\/timley\.dev\/sitemap\.xml/);
 
   assert.equal(sitemapResponse.status, 200);
@@ -461,6 +477,29 @@ test("job details use record-specific metadata and clear the site-wide image", a
   for (const posting of detailJsonLd.filter((node) => node["@type"] === "JobPosting")) {
     assert.ok(posting.description && posting.datePosted && posting.hiringOrganization?.name);
     assert.ok(posting.jobLocation || posting.jobLocationType === "TELECOMMUTE");
+  }
+});
+
+test("shared caches may keep public pages but never personal ones", async () => {
+  const jobId = (await htmlFor("/jobs")).match(/\/jobs\/(job_[a-f0-9]+)/)[1];
+  // Vercel's CDN needs its own policy, and no no-store in Cache-Control.
+  for (const path of ["/", "/jobs", "/jobs?q=software", `/jobs/${jobId}`, "/internships", "/internships/new",
+    "/internships/category/software-engineering", "/pay", "/api/jobs", "/api/jobs/highlights?view=home",
+    "/feed.xml", "/sitemap.xml"]) {
+    const response = await render(path);
+    const policy = response.headers.get("cache-control") ?? "";
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get("vercel-cdn-cache-control") ?? "", /^public, max-age=\d+, stale-while-revalidate=\d+$/, path);
+    assert.match(policy, /^public, max-age=\d+/, path);
+    // Browsers obey stale-while-revalidate too, and would reopen an expired page.
+    assert.doesNotMatch(policy, /no-store|no-cache|private|stale-while-revalidate/, path);
+    assert.equal(response.headers.has("set-cookie"), false, path);
+  }
+  for (const path of ["/saved", "/today", "/inbox", "/account", "/autofill", "/practice", "/resume-match",
+    "/api/jobs/new?days=1", "/api/health/jobs"]) {
+    const { headers } = await render(path);
+    assert.doesNotMatch(headers.get("cache-control") ?? "", /s-maxage/, path);
+    assert.equal(headers.has("vercel-cdn-cache-control"), false, path);
   }
 });
 
@@ -642,9 +681,8 @@ test("the new-since-last-check inbox is linked from For you, renders privately a
   }
 
   const jobId = body.items[0].id;
-  const detail = await htmlFor(`/jobs/${jobId}?returnTo=${encodeURIComponent(`/inbox#listing-${jobId}`)}`);
-  assert.ok(detail.includes(`class="back-link" href="/inbox#listing-${jobId}"`));
-  assert.match(detail, /Back to inbox/);
+  assert.equal(returnPathFromFragment(new URL(jobDetailHref(jobId, `/inbox#listing-${jobId}`), "https://timley.dev").hash),
+    `/inbox#listing-${jobId}`);
 });
 
 test("interview practice room publishes a canonical page, links from My jobs and Daily picks, and keeps private drafts in the browser", async () => {

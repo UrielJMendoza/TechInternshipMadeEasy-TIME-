@@ -48,6 +48,20 @@ The home page, search results and pay guide check for newer public data every fi
 
 Budget: 4 exports a day at about 1.5 MB is roughly 0.2 GB a month. Incremental reads between rebuilds are usually a few hundred employer-evidence rows. A worst-case sync is capped at about 0.6 MB. Health checks and alias lookups are a few hundred bytes each.
 
+## Vercel CPU and shared caching
+
+The website went offline on December 19, 2026, when the hosting account ran out of Fluid Active CPU. A paused account answers every request with HTTP 402 and `x-vercel-error: DEPLOYMENT_DISABLED`. It returns when the usage period resets or the plan changes; check Usage and Billing in the Vercel dashboard. The health workflow names this cause in its log.
+
+The allowance is shared by every project on the account. Measurements of Timley's code found three costs large enough to explain most of it, and each now has a guard:
+
+1. **Rebuilding every listing on every refresh.** Each warm instance re-mapped and re-deduplicated the full feed every five minutes, about 0.6 s of CPU on a desktop, even when nothing had changed. That is roughly 150 CPU minutes a month for one busy instance, before any page is served. `lib/jobs/live.ts` now keeps work derived from a row for as long as that row object lives, so a refresh costs about 0.02 s, or about 5 CPU minutes a month. This depends on rows never being edited in place. A test fails if a refresh rebuilds unchanged listings.
+2. **Public responses the CDN could not store.** Vercel caches a function response only when a shared cache header asks for it and `Cache-Control` has no `no-store`. `lib/http/cache-policy.ts` sends that rule in `Vercel-CDN-Cache-Control`, so browsers never reopen an old page. It holds the policies for public pages, the jobs API, RSS and the sitemap. Personal pages and account routes are never listed there. A cached page can be up to 65 minutes old after a quiet period; it checks for newer listings as soon as it opens.
+3. **Endless addresses for crawlers.** Job links carried `?returnTo=`, so each job had a separate address for every page and card that linked to it. The return path now travels in the URL fragment, old links redirect, and `robots.txt` excludes filter combinations.
+
+A cold start still prepares every listing once, about 0.75 s of CPU on a desktop, so avoid waking the server without a reason. The export drops unverified employer checks and unused columns because every cold start parses it, and the health check runs every three hours instead of hourly.
+
+After a release, request a public page twice and check that `x-vercel-cache` changes from `MISS` to `HIT`.
+
 ## Recovery
 
 The original local checkout is preserved. The isolated repair branch contains the replacement code. The preceding website deployment is `dpl_HR59L5MbyuiHQLeVR7a9D9koSjNC`; preserve it until the replacement passes live verification. A website rollback must remain compatible with additive database fields. Do not delete reports, observations or evidence to undo a presentation change.
@@ -58,7 +72,7 @@ The staggered community schedule and employer verification schedule were explici
 
 ## Recurring checks and identities
 
-The `Public feed health` GitHub workflow is prepared to run hourly at minute 53 once it reaches the default branch. It retries a failing public health request three times and then fails visibly in Actions. GitHub notification delivery follows the repository owner's Actions notification settings; no separate email or chat recipient is configured. It uses no secrets and performs no data writes. Counts are logged on success. Existing source quarantine and deactivation safeguards remain the protection against a sudden feed collapse.
+The `Public feed health` GitHub workflow runs every three hours at minute 53. It retries a failing public health request three times and then fails visibly in Actions. GitHub notification delivery follows the repository owner's Actions notification settings; no separate email or chat recipient is configured. It uses no secrets and performs no data writes. Counts are logged on success. Existing source quarantine and deactivation safeguards remain the protection against a sudden feed collapse.
 
 Run `node scripts/reconcile-job-identities.mjs` for a read-only current-feed manifest. It records source membership, old public aliases and ambiguous aliases needing review. `--apply` requires a trusted server's `SUPABASE_SERVICE_ROLE_KEY` and records batches of at most 100 groups; do not pass that key to the client. Rerun after identity-rule changes and review collisions before applying. The registry retains historical membership; routine feed updates continue to use current application identity rules.
 

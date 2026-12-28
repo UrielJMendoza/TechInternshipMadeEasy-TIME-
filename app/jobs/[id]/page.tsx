@@ -7,17 +7,16 @@ import { FOUND_TIME_HINT, Recency } from "@/app/components/Recency";
 import { ReportListing } from "@/app/components/ReportListing";
 import { JobActions } from "@/app/components/JobActions";
 import { ShareLink } from "@/app/components/ShareLink";
+import { BackLink, RelatedJobLink } from "@/app/components/ReturnPath";
 import { SiteFooter } from "@/app/components/SiteFooter";
 import { SiteHeader } from "@/app/components/SiteHeader";
 import { Icon } from "@/app/components/Icon";
 import { companySlug, relatedJobs } from "@/lib/jobs";
 import { getPublicJobsSnapshot, getPublicJobsByIds } from "@/lib/jobs/live";
-import { sanitizeJobReturnPath } from "@/lib/navigation/job-return-path";
 import { breadcrumbJsonLd, jobPostingJsonLd } from "@/lib/seo/structured-data";
 
 type JobDetailProps = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 export async function generateMetadata({ params }: JobDetailProps): Promise<Metadata> {
@@ -62,12 +61,8 @@ function formatCheckedAt(value: string): string | null {
   }).format(date);
 }
 
-export default async function JobDetailPage({ params, searchParams }: JobDetailProps) {
-  const [{ id }, query, snapshot] = await Promise.all([
-    params,
-    searchParams,
-    getPublicJobsSnapshot(),
-  ]);
+export default async function JobDetailPage({ params }: JobDetailProps) {
+  const [{ id }, snapshot] = await Promise.all([params, getPublicJobsSnapshot()]);
   const job = (await getPublicJobsByIds([id], snapshot)).get(id);
 
   if (!job) {
@@ -75,7 +70,6 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
   }
 
   const compensation = job.compensation?.replace(/[–—]/g, " to ");
-  const returnPath = sanitizeJobReturnPath(query.returnTo);
   const dateSource = job.freshnessKind === "posted"
     ? "Verified employer date"
     : job.freshnessKind === "reported"
@@ -106,7 +100,7 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
       {jobPosting ? <JsonLd data={jobPosting} /> : null}
       <SiteHeader active="jobs" />
       <div className="detail-shell">
-        <a className="back-link" href={returnPath}><span aria-hidden="true">←</span> {returnPath.startsWith("/saved") ? "Back to tracker" : returnPath.startsWith("/today") ? "Back to daily picks" : returnPath.startsWith("/inbox") ? "Back to inbox" : "Back to job results"}</a>
+        <BackLink />
         <article className="detail-card">
           <div className="detail-top">
             <CompanyLogo company={job.company} domain={job.companyDomain} size="detail" priority />
@@ -186,13 +180,13 @@ export default async function JobDetailPage({ params, searchParams }: JobDetailP
           <h2 id="related-title">Similar openings</h2>
           <div>
             {similar.map(match => (
-              <a key={match.id} href={`/jobs/${encodeURIComponent(match.id)}?returnTo=${encodeURIComponent(returnPath)}`}>
+              <RelatedJobLink key={match.id} jobId={match.id}>
                 <CompanyLogo company={match.company} domain={match.companyDomain} />
                 <span>{match.company}</span>
                 <Icon name="arrow" />
                 <strong>{match.title}</strong>
                 <small>{match.location}</small>
-              </a>
+              </RelatedJobLink>
             ))}
           </div>
         </section>}

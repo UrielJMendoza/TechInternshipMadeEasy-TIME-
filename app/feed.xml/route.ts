@@ -1,4 +1,5 @@
 import { JOB_MAJOR_OPTIONS, buildJobsUrl, getNewestFoundJobs, parseFilters } from "@/lib/jobs";
+import { RSS_CACHE } from "@/lib/http/cache-policy";
 import { getPublicJobsSnapshot } from "@/lib/jobs/live";
 import { SITE_URL } from "@/lib/site";
 
@@ -66,7 +67,7 @@ export async function GET(request: Request) {
     return new Response(body, {
       headers: {
         "content-type": "application/rss+xml; charset=utf-8",
-        "cache-control": "public, max-age=300, stale-while-revalidate=600",
+        ...RSS_CACHE,
       },
     });
   } catch {

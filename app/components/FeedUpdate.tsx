@@ -26,13 +26,15 @@ export function FeedUpdate<T extends FeedTime>({ time, url, apply, paused, prote
   const check = useRef<() => void>(() => {});
   const blocked = useEffectEvent((manual: boolean) => paused ||
     (!manual && protectResults && (window.scrollY > 260 || !!document.activeElement?.closest(".job-card"))) || !!document.querySelector("dialog[open], .apply-check"));
+  // A shared cache can answer with a copy older than this page. Keep the newer one.
   const accept = useEffectEvent((value: T) => {
-    if (Date.parse(value.through) < Date.parse(time.through)) throw new Error("Older data");
-    apply(value);
+    if (Date.parse(value.through) >= Date.parse(time.through)) apply(value);
   });
+  // The page itself can come from a shared cache, so check sooner if it is old.
+  const arrivedStale = useEffectEvent(() => Date.now() - Date.parse(time.through) > 2 * interval);
 
   useEffect(() => {
-    let due = Date.now() + interval;
+    let due = arrivedStale() ? 0 : Date.now() + interval;
     let request: AbortController | undefined;
     let disposed = false;
     async function run(manual = false) {
@@ -43,7 +45,7 @@ export function FeedUpdate<T extends FeedTime>({ time, url, apply, paused, prote
       const timeout = setTimeout(() => request?.abort(), 15_000);
       setStatus("busy");
       try {
-        const res = await fetch(url, { cache: "no-store", signal: request.signal });
+        const res = await fetch(url, { signal: request.signal });
         if (!res.ok) throw new Error("Refresh failed");
         const data = await res.json();
         if (!Number.isFinite(Date.parse(data.through)) || typeof data.cached !== "boolean") throw new Error("Bad timestamp");
@@ -61,6 +63,7 @@ export function FeedUpdate<T extends FeedTime>({ time, url, apply, paused, prote
     const resume = () => { void run(); };
     check.current = () => { void run(true); };
     const ready = requestAnimationFrame(() => setLocal(true));
+    const first = setTimeout(resume, 1_500);
     const timer = setInterval(resume, 30_000);
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("focus", resume);
@@ -68,6 +71,7 @@ export function FeedUpdate<T extends FeedTime>({ time, url, apply, paused, prote
     return () => {
       disposed = true;
       request?.abort();
+      clearTimeout(first);
       clearInterval(timer);
       cancelAnimationFrame(ready);
       document.removeEventListener("visibilitychange", resume);

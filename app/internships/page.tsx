@@ -17,7 +17,7 @@ export default async function DirectoryPage() {
   const sections = [
     { heading: "By field", path: "/internships/category/", entries: getCategoryPages({ snapshot }).map(item => ({ ...item, name: item.label })) },
     { heading: "By state", path: "/internships/in/", entries: getStatePages({ snapshot }) },
-    { heading: "Companies with the most openings", path: "/internships/", entries: getCompanyPages({ snapshot })
+    { heading: "Companies with the most openings", path: "/internships/", entries: [...getCompanyPages({ snapshot })]
       .sort((a, b) => b.activeJobs - a.activeJobs).slice(0, 24) },
   ];
 

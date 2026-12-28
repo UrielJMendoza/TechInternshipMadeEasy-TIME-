@@ -83,10 +83,6 @@
 .jobs-shell .results-tools:has(.save-search [role=status]) { padding-bottom: 0; }
 .jobs-shell .save-search [role=status] { position: static; display: block; margin-top: 6px; font-size: 14px; }
 .jobs-shell .save-search:has([role=status]) { flex-basis: 100%; }
-.jobs-shell .company-group-heading h3 { font-weight: 720; font-size: 16px; }
-.jobs-shell .company-group-heading span { font-size: 14px; }
-.jobs-shell .company-group-heading button { min-height: 38px; padding-inline: 8px; }
-.jobs-shell .company-group-heading { padding-block: 2px; }
 @media (max-width: 865px) {
   .filters-panel { padding: 22px 18px; background-size: 130px auto; background-position: right 14px top 16px; }
   .filters-panel .mobile-filter-toggle, .filters-panel .filter-submit { padding-inline: 15px; font-size: 15px; }

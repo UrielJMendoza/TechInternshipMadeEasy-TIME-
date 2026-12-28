@@ -139,11 +139,10 @@ test("jobs HTML contains one 36-job server page and stays below the payload ceil
   assert.match(html, /Results load 36 at a time/);
   const companyGroupCount = (html.match(/class="company-job-group"/g) ?? []).length;
   assert.ok(companyGroupCount > 0 && companyGroupCount <= 36);
-  assert.equal(
-    (html.match(/aria-controls="company-group-[0-9]+-jobs"/g) ?? []).length,
-    companyGroupCount,
-    "each visible company section should have its own collapse control",
-  );
+  // Every role is in the page; an employer's fourth and later roles start folded.
+  for (const [, extra] of html.matchAll(/aria-expanded="false" aria-controls="company-group-[0-9]+-more">Show (?:<!-- -->)?(\d+)/g)) {
+    assert.ok(Number(extra) > 0);
+  }
   assert.match(html, /<button class="mobile-filter-toggle"[^>]*aria-expanded="false"[^>]*><span>Filters \((?:<!-- -->)?0(?:<!-- -->)?\)<\/span>/);
   const searchCss = await readFile(new URL("../app/jobs/search.css", import.meta.url), "utf8");
   assert.match(searchCss, /\.advanced-filters\.is-open\s*\{[^}]*display:\s*grid/s);
@@ -167,6 +166,7 @@ test("jobs HTML contains one 36-job server page and stays below the payload ceil
     36,
     "every feed row should show a color-coded recency label",
   );
+  assert.doesNotMatch(html, /recency-old" aria-label="[^"]* (?:today|yesterday)"/, "yesterday is not old");
   assert.match(html, /<time[^>]*>(?:Posted|Found by Timley) (?:just now|today|yesterday|[0-9]+ (?:minute|hour|day|month|year)s? ago)<\/time><\/strong>/);
   assert.doesNotMatch(html, /<time[^>]*>(?:Just now|[0-9]+ (?:minute|hour|day|month|year)s? ago)<\/time>/);
   assert.doesNotMatch(html, /[–—]/, "the jobs feed should avoid long dash punctuation");
@@ -208,22 +208,22 @@ test("the New in 24 h toggle server-renders, keeps other filters, and badges new
   assert.match(fresh, /<input type="hidden" name="fresh" value="true"\/>/);
   assert.match(fresh, /aria-label="Remove New in 24 h filter"/);
   assert.doesNotMatch(fresh, /cursor=/);
-  const cards = (fresh.match(/class="job-card"/g) ?? []).length;
-  const badges = (fresh.match(/class="new-badge"/g) ?? []).length;
+  const cards = (fresh.match(/class="job-card job-line"/g) ?? []).length;
+  const badges = (fresh.match(/class="new-dot"[^>]*><span class="sr-only">New, found in the last 24 hours/g) ?? []).length;
   assert.ok(cards > 0, "the demo feed has listings found in the last 24 hours");
-  assert.equal(badges, cards, "every listing in the 24-hour view carries the New badge");
+  assert.equal(badges, cards, "every listing in the 24-hour view carries the new marker");
   assert.doesNotMatch(fresh, /may be closed/, "the 24-hour view leaves out postings 60+ days old");
 });
 
 test("cards with a posting date also say when Timley found the role, with a tooltip", async () => {
   const html = await htmlFor("/jobs");
-  const found = html.match(/<span class="found-time" title="([^"]+)"><time dateTime="([^"]+)">Found by Timley (?:<!-- -->)?([^<]+)<\/time><\/span>/);
+  const found = html.match(/<span class="found-time" title="([^"]+)"><time dateTime="([^"]+)">Found (?:<!-- -->)?([^<]+)<\/time><\/span>/);
   assert.ok(found, "the demo feed has dated listings Timley found in the last 7 days");
   assert.match(found[1], /When Timley first saw this role/);
   assert.ok(Number.isFinite(Date.parse(found[2])));
   assert.match(found[3], /^(?:just now|\d+ (?:minute|hour|day)s? ago)$/);
   // Undated cards already lead with "Found by Timley", so they never get the second line.
-  for (const card of html.split('class="job-card"').slice(1).filter((card) => card.includes('class="found-time"'))) {
+  for (const card of html.split('class="job-card job-line"').slice(1).filter((card) => card.includes('class="found-time"'))) {
     assert.doesNotMatch(card, /class="recency[^"]*" aria-label="Found by Timley/);
   }
 });
@@ -455,15 +455,15 @@ test("job details use record-specific metadata and clear the site-wide image", a
   );
   assert.doesNotMatch(detail, /company-emoji/);
   assert.match(detail, /Apply now/);
-  assert.match(detail, /Employer website/);
-  assert.match(detail, /Listing details/);
+  assert.match(detail, /Apply opens the employer’s website in a new tab/);
+  assert.match(detail, /About this listing/);
   assert.match(detail, /Similar openings/);
   assert.match(detail, /class="autofill-tip"/);
   assert.match(detail, /<span>Date source<\/span><strong>(?:First observed by Timley|Verified employer date|Source-reported date)<\/strong>/);
   assert.match(detail, /<span>Feed last checked<\/span><strong><time dateTime="[^"]+">[^<]+UTC<\/time><\/strong>/);
-  assert.match(detail, /Timley does not have compensation data for this listing|The listing source reports the compensation shown here/);
+  assert.match(detail, /Not in the listing: (?:<!-- -->)?pay|The pay shown here comes from the listing/);
   assert.doesNotMatch(detail, /is hiring for this early-career/);
-  assert.match(detail, /<span>Recency<\/span><strong class="recency recency-(?:newest|fresh|recent|aging|old)"/);
+  assert.match(detail, /<dt>Date<\/dt><dd><strong class="recency recency-(?:newest|fresh|recent|aging|old)"/);
   assert.doesNotMatch(detail, /Source details|Primary source|Contributing sources/);
   assert.match(detail, /class="apply" href="https:\/\/[^"]+" target="_blank" rel="noopener noreferrer"/);
   assert.doesNotMatch(detail, /property="og:image"|name="twitter:image"/);

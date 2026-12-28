@@ -27,6 +27,8 @@ const fallbackDataUrl = `data:text/javascript;base64,${Buffer.from(
 ).toString("base64")}`;
 const publicConfigSource = await readFile(new URL("../lib/supabase/public-config.ts", import.meta.url), "utf8");
 const publicConfigUrl = `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(publicConfigSource)).toString("base64")}`;
+const listingTextSource = await readFile(new URL("../lib/jobs/listing-text.ts", import.meta.url), "utf8");
+const listingTextUrl = `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(listingTextSource)).toString("base64")}`;
 const liveSource = await readFile(new URL("../lib/jobs/live.ts", import.meta.url), "utf8");
 let freshLiveModuleSequence = 0;
 
@@ -39,6 +41,7 @@ async function loadFreshLiveModule(fallbackRows = [fallbackFixture], scheduled =
   const source = stripTypeScriptTypes(liveSource)
     .replace(/from "\.\/index";/, `from "${domainUrl}";`)
     .replace(/from "\.\/fallback-data";/, `from "${freshFallbackUrl}";`)
+    .replace(/from "\.\/listing-text";/, `from "${listingTextUrl}";`)
     .replace(/from "@\/lib\/supabase\/public-config";/, `from "${publicConfigUrl}";`);
   return import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}#${marker}`);
 }
@@ -46,7 +49,8 @@ async function loadFreshLiveModule(fallbackRows = [fallbackFixture], scheduled =
 const runnableLiveSource = stripTypeScriptTypes(liveSource)
   .replace(/from "\.\/index";/, `from "${domainUrl}";`)
   .replace(/from "\.\/fallback-data";/, `from "${fallbackDataUrl}";`)
-  .replace(/from "@\/lib\/supabase\/public-config";/, `from "${publicConfigUrl}";`);
+  .replace(/from "\.\/listing-text";/, `from "${listingTextUrl}";`)
+    .replace(/from "@\/lib\/supabase\/public-config";/, `from "${publicConfigUrl}";`);
 const liveModule = await import(
   `data:text/javascript;base64,${Buffer.from(runnableLiveSource).toString("base64")}`
 );
@@ -1229,6 +1233,7 @@ test("technical search preserves punctuation, phrases, and workplace intent", ()
       role_type: "new_grad",
       title: "Network Engineer, New Grad",
       primary_apply_url: "https://jobs.lever.co/acme/network",
+      display_location: "San Francisco, CA (On-site)",
       location_type: "onsite",
     }),
     liveRow({
@@ -1249,6 +1254,43 @@ test("technical search preserves punctuation, phrases, and workplace intent", ()
   assert.equal(queryJobs({ q: "remote C++" }, { snapshot }).total, 1);
   assert.equal(queryJobs({ q: "remote network" }, { snapshot }).total, 0);
   assert.equal(queryJobs({ q: "onsite network" }, { snapshot }).total, 1);
+  // The importer writes "onsite" whenever a source says nothing.
+  assert.equal(snapshot.jobs.find((job) => job.title.startsWith("Site Reliability")).workplace, "Not confirmed");
+});
+
+test("tidying a listing's text keeps its public addresses", () => {
+  const time = "2026-08-21T22:00:00.000Z";
+  const raw = { id: "tidy", primary_apply_url: "https://careers.acme.com/role?id=7" };
+  const plain = createLiveSnapshotFromRows([liveRow({ ...raw, company: "Acme", title: "Data Intern", display_location: "Austin, TX" })], time).jobs[0];
+  const untidy = createLiveSnapshotFromRows([liveRow({ ...raw, company: "Acme, Inc.", title: "Data Intern (Req 12345)", display_location: "Austin, Texas, USA" })], time).jobs[0];
+  assert.deepEqual([untidy.companyName, untidy.title, untidy.location], ["Acme", "Data Intern", "Austin, TX"]);
+  assert.equal(untidy.id, plain.id);
+  // The older text-based ID still follows the supplied words, not the tidy ones.
+  assert.notEqual(untidy.legacyId, plain.legacyId);
+});
+
+test("a list's redirect link joins the one employer listing it can only be", () => {
+  const time = "2026-08-21T22:00:00.000Z";
+  const direct = liveRow({ id: "direct", company: "Acme", title: "Embedded Systems Intern", display_location: "San Diego, CA",
+    primary_apply_url: "https://job-boards.greenhouse.io/acme/jobs/6293629004" });
+  const redirect = liveRow({ id: "redirect", company: "Acme Inc.", title: "Embedded Systems Intern", display_location: "San Diego, California, United States",
+    primary_apply_url: "https://go.vansh.nyc/27N?s=y", first_seen_at: "2026-08-21T10:00:00Z", last_seen_at: "2026-08-21T12:00:00Z", posted_date: "2026-08-21" });
+  const alone = createLiveSnapshotFromRows([direct], time).jobs[0];
+  const forwarded = createLiveSnapshotFromRows([redirect], time).jobs[0];
+  const merged = createLiveSnapshotFromRows([redirect, direct], time);
+
+  assert.equal(merged.jobs.length, 1);
+  assert.equal(merged.jobs[0].applicationUrl, "https://job-boards.greenhouse.io/acme/jobs/6293629004", "apply goes straight to the employer");
+  assert.equal(merged.jobs[0].id, alone.id, "the employer listing keeps its address");
+  for (const id of [forwarded.id, forwarded.legacyId]) {
+    assert.equal(getJobById(id, { snapshot: merged, now: time })?.id, alone.id, "links to the duplicate still work");
+  }
+
+  // Two openings share the title and city, so the redirect could be either one.
+  const second = { ...direct, id: "second", primary_apply_url: "https://job-boards.greenhouse.io/acme/jobs/6293629005" };
+  assert.equal(createLiveSnapshotFromRows([direct, second, redirect], time).jobs.length, 3);
+  assert.equal(createLiveSnapshotFromRows([direct, { ...redirect, display_location: "Boston, MA" }], time).jobs.length, 2);
+  assert.equal(createLiveSnapshotFromRows([direct, { ...redirect, role_type: "new_grad" }], time).jobs.length, 2);
 });
 
 test("location search expands postal codes without treating prose as a state", () => {

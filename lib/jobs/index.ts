@@ -1846,17 +1846,25 @@ export const getJobTerms = oncePerSnapshot((snapshot): string[] => {
 
 export type PayScale = { unit: "hour" | "year"; min: number; max: number };
 
+const PAY_AMOUNT = String.raw`(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(k)?`;
+const PAY_RATE = new RegExp(
+  String.raw`^(?:USD\s*)?(\$)?\s*${PAY_AMOUNT}(?:\s*(?:[-–—]|to)\s*\$?\s*${PAY_AMOUNT})?\s*(USD)?\s*` +
+  String.raw`(?:(?:\/|per\s+|an?\s+)?\s*(hour|hr|yr|year)|((?:hour|annual|year)ly))$`, "i");
+
 // Only compare explicit hourly and annual figures. A missing cadence, other
 // currency, ambiguous thousands suffix or reversed range stays out of statistics.
 export function parsePay(raw?: string): PayScale | undefined {
-  if (typeof raw !== "string" || raw.length > 128) return;
-  const match = /^(?:USD\s*)?\$\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(k)?(?:\s*(?:[-–—]|to)\s*\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(k)?)?\s*(?:USD\s*)?(?:(?:\/|per\s+|an?\s+)\s*(hour|hr|yr|year)|((?:hour|annual|year)ly))$/i.exec(raw.trim());
-  if (!match || (match[4] && Boolean(match[3]) !== Boolean(match[6]))) return;
+  if (typeof raw !== "string") return;
+  // Some employers run on into their benefits after the figure.
+  const text = raw.trim().split(/\s+[•·|]\s+|\n/)[0];
+  if (text.length > 128) return;
+  const match = PAY_RATE.exec(text);
+  if (!match || !(match[1] || match[8]) || (match[5] && Boolean(match[4]) !== Boolean(match[7]))) return;
   const amount = (whole: string, decimal = "", k?: string) =>
     Number(whole.replaceAll(",", "") + decimal) * (k ? 1000 : 1);
-  const min = amount(match[1], match[2], match[3]);
-  const max = match[4] ? amount(match[4], match[5], match[6]) : min;
-  const unit = /^h/i.test(match[7] ?? match[8]) ? "hour" : "year";
+  const min = amount(match[2], match[3], match[4]);
+  const max = match[5] ? amount(match[5], match[6], match[7]) : min;
+  const unit = /^h/i.test(match[9] ?? match[10]) ? "hour" : "year";
   if (min <= 0 || min > max || (unit === "hour" ? max > 1000 : min < 1000 || max > 10_000_000)) return;
   return { unit, min, max };
 }

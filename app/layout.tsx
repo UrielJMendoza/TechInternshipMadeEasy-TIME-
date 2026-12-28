@@ -10,6 +10,7 @@ import "./jobs/search.css";
 import "./discovery.css";
 import "./pay.css";
 import "./identity.css";
+import "./jobs/results.css";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_THEME_COLOR, SITE_TITLE, SITE_URL } from "@/lib/site";
 import { SiteAnalytics } from "./components/SiteAnalytics";
 

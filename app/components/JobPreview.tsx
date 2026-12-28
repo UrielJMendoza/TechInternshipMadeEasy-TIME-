@@ -3,6 +3,7 @@
 import { ListingEarnings } from "@/app/components/Pay";
 import { useEffect, useRef, useState } from "react";
 import { trackerDate, visaLabel } from "@/lib/tracker";
+import { payLabel } from "./job-format";
 import { jobDetailHref } from "@/lib/navigation/job-return-path";
 import type { JobCardData } from "./job-types";
 import { Icon } from "./Icon";
@@ -94,8 +95,8 @@ function JobPreview({ jobs, index, select, returnTo }: {
           {job.eligibilityNeedsReview && <p className="job-title-note">Check graduate eligibility with the employer.</p>}
           <dl>
             <div><dt>Level</dt><dd>{job.roleLevel}</dd></div>
-            <div><dt>Workplace</dt><dd>{job.workplace}</dd></div>
-            {job.compensation && <div><dt>Pay</dt><dd>{job.compensation}</dd></div>}
+            {job.workplace !== "Not confirmed" && <div><dt>Workplace</dt><dd>{job.workplace}</dd></div>}
+            {job.compensation && <div><dt>Pay</dt><dd>{payLabel(job) ?? job.compensation}</dd></div>}
             {date && <div><dt>Apply by</dt><dd><time dateTime={job.deadline}>{date}</time></dd></div>}
             {job.degrees?.length ? <div><dt>Degrees</dt><dd>{job.degrees.join(", ")}</dd></div> : null}
             <div><dt>Visa support</dt><dd>{visa}</dd></div>

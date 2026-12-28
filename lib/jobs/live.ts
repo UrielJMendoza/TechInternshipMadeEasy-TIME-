@@ -20,6 +20,9 @@ import {
   BUNDLED_FALLBACK_ROWS,
   getScheduledFeed,
 } from "./fallback-data";
+import {
+  cleanCompany, cleanTitle, fieldsFromTitle, isStoreShift, parseLocation, withoutRepeatedPlace, workplaceInTitle,
+} from "./listing-text";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase/public-config";
 
 const PAGE_SIZE = 1_000;
@@ -377,10 +380,10 @@ function sourceLabelFor(row: LiveJobRow, fallbackSourceId: SourceId): string {
   }
 }
 
+/** The importer answers "onsite" whenever a source says nothing, so that is not a fact. */
 function workplace(value: unknown): CanonicalJob["workplace"] {
   if (value === "remote") return "Remote";
   if (value === "hybrid") return "Hybrid";
-  if (value === "onsite" || value === "on-site") return "On-site";
   return "Not confirmed";
 }
 
@@ -466,10 +469,10 @@ function mapRow(row: LiveJobRow, asOf: string, evidenceAsOf: string): CanonicalJ
 
 function rowToCanonicalJob(row: LiveJobRow, asOf: string, evidence: Record<string, unknown>): CanonicalJob | null {
   const id = requiredText(row.id);
-  const title = requiredText(evidence.title) ?? requiredText(row.title);
-  const companyName = requiredText(row.company);
-  const location = requiredText(row.display_location);
-  const category = requiredText(row.category);
+  const suppliedTitle = requiredText(evidence.title) ?? requiredText(row.title);
+  const suppliedCompany = requiredText(row.company);
+  const suppliedLocation = requiredText(row.display_location);
+  const suppliedCategory = requiredText(row.category);
   const applicationUrl = safeApplicationUrl(row.primary_apply_url);
   const firstSeenAt = timestamp(row.first_seen_at);
   const lastSeenAt = timestamp(row.last_seen_at) ?? firstSeenAt;
@@ -483,10 +486,10 @@ function rowToCanonicalJob(row: LiveJobRow, asOf: string, evidence: Record<strin
   const roleType = row.role_type;
   if (
     !id ||
-    !title ||
-    !companyName ||
-    !location ||
-    !category ||
+    !suppliedTitle ||
+    !suppliedCompany ||
+    !suppliedLocation ||
+    !suppliedCategory ||
     !applicationUrl ||
     !firstSeenAt ||
     !lastSeenAt ||
@@ -505,10 +508,18 @@ function rowToCanonicalJob(row: LiveJobRow, asOf: string, evidence: Record<strin
       ? "employer-verified" as const
       : "source-reported" as const
     : undefined;
+  const companyName = cleanCompany(suppliedCompany);
   const normalizedEmployer = normalizeEmployer(companyName);
   if (!normalizedEmployer) return null;
+  const place = parseLocation(suppliedLocation);
+  const location = place.label;
+  const title = withoutRepeatedPlace(cleanTitle(suppliedTitle), location);
+  const { category, majorIds, nicheIds } = fieldsFromTitle(title, {
+    category: suppliedCategory, majorIds: stringArray(row.major_ids), nicheIds: stringArray(row.niche_ids),
+  });
+  const roleLevel = roleType === "internship" ? "Internship" as const : "New grad" as const;
 
-  return {
+  const job: CanonicalJob = {
     id,
     dedupeKey: canonicalApplicationKey(applicationUrl),
     normalizedAtsHostname: canonicalAtsHostname(hostname),
@@ -520,17 +531,18 @@ function rowToCanonicalJob(row: LiveJobRow, asOf: string, evidence: Record<strin
     companyName,
     title,
     titleQuality: isTruncatedJobTitle(title) ? "truncated" : "complete",
-    eligibilityStatus: evidence.eligibility === "quarantined" || evidence.eligibility === "accepted" || evidence.eligibility === "review" ? evidence.eligibility : classifyEarlyCareerEligibility(
-      title,
-      roleType === "internship" ? "Internship" : "New grad",
-    ),
+    eligibilityStatus: isStoreShift(title) ? "quarantined"
+      : evidence.eligibility === "quarantined" || evidence.eligibility === "accepted" || evidence.eligibility === "review"
+        ? evidence.eligibility
+        : classifyEarlyCareerEligibility(title, roleLevel),
     location,
-    roleLevel: roleType === "internship" ? "Internship" : "New grad",
+    roleLevel,
     workplace: ["Remote", "Hybrid", "On-site"].includes(String(evidence.workplace))
-      ? evidence.workplace as CanonicalJob["workplace"] : (workplace(row.location_type) === "On-site" && /\bremote\b/i.test(location)) ? "Not confirmed" : workplace(row.location_type),
+      ? evidence.workplace as CanonicalJob["workplace"]
+      : place.workplace ?? workplaceInTitle(title) ?? (/\bremote\b/i.test(suppliedLocation) ? "Not confirmed" : workplace(row.location_type)),
     category,
-    majorIds: stringArray(row.major_ids),
-    nicheIds: stringArray(row.niche_ids),
+    majorIds,
+    nicheIds,
     team: categoryLabel(category),
     summary: optionalText(evidence.summary) ?? undefined,
     compensation: optionalText(evidence.compensation) ?? optionalText(row.salary_raw) ?? undefined,
@@ -557,6 +569,17 @@ function rowToCanonicalJob(row: LiveJobRow, asOf: string, evidence: Record<strin
     sourceLabels: [sourceLabelFor(row, primarySourceId)],
     active: row.is_active !== false,
   };
+  // Public addresses come from the text as supplied, so tidying how a listing
+  // reads never breaks a saved or shared link.
+  const suppliedWorkplace = row.location_type === "onsite" || row.location_type === "on-site"
+    ? /\bremote\b/i.test(suppliedLocation) ? "Not confirmed" : "On-site"
+    : workplace(row.location_type);
+  APPLICATION_IDENTITIES.set(job, identityOf(job, {
+    companyName: suppliedCompany, title: suppliedTitle, location: suppliedLocation, roleLevel,
+    workplace: ["Remote", "Hybrid", "On-site"].includes(String(evidence.workplace))
+      ? evidence.workplace as CanonicalJob["workplace"] : suppliedWorkplace,
+  }));
+  return job;
 }
 
 const TRACKING_PARAMETERS = new Set([
@@ -603,7 +626,9 @@ function canonicalApplicationKey(value: string): string {
   return url.toString();
 }
 
-function legacyVisibleIdentity(job: CanonicalJob): string {
+type VisibleText = Pick<CanonicalJob, "companyName" | "title" | "location" | "roleLevel" | "workplace">;
+
+function legacyVisibleIdentity(job: VisibleText): string {
   const normalize = (value: string) => value
     .normalize("NFKC")
     .toLowerCase()
@@ -765,19 +790,39 @@ export function providerIdentityFromUrl(
   return null;
 }
 
-type ApplicationIdentity = { application: string; provider: ProviderIdentity | null };
+type ApplicationIdentity = {
+  application: string;
+  provider: ProviderIdentity | null;
+  /** The ID this listing had when IDs came from its visible text. */
+  legacyId: string;
+  /** Employer, role and first place, for matching a list's redirect link to the real one. */
+  listing: string;
+  /** Whether the link belongs to a job list and only forwards to the employer. */
+  redirect: boolean;
+};
 
 const APPLICATION_IDENTITIES = new WeakMap<CanonicalJob, ApplicationIdentity>();
+const LIST_REDIRECT_HOSTS = new Set(["go.vansh.nyc", "simplify.jobs"]);
+
+function identityOf(job: CanonicalJob, supplied: VisibleText): ApplicationIdentity {
+  return {
+    application: job.dedupeKey ?? canonicalApplicationKey(job.applicationUrl),
+    provider: providerIdentityFromUrl(job.applicationUrl, supplied.companyName),
+    legacyId: stableJobId(legacyVisibleIdentity(supplied)),
+    listing: [
+      job.normalizedEmployer,
+      job.title.normalize("NFKC").toLowerCase().replace(/[^a-z0-9+#]+/g, " ").trim(),
+      job.roleLevel,
+      job.location.split("; ")[0].replace(/ \+\d+$/, "").toLowerCase(),
+    ].join("\u001f"),
+    redirect: LIST_REDIRECT_HOSTS.has(job.normalizedAtsHostname ?? ""),
+  };
+}
 
 /** How a mapped job's link identifies it, worked out once per job. */
 function applicationIdentity(job: CanonicalJob): ApplicationIdentity {
-  const known = APPLICATION_IDENTITIES.get(job);
-  if (known) return known;
-  const identity = {
-    application: job.dedupeKey ?? canonicalApplicationKey(job.applicationUrl),
-    provider: providerIdentityFromUrl(job.applicationUrl, job.companyName),
-  };
-  APPLICATION_IDENTITIES.set(job, identity);
+  let identity = APPLICATION_IDENTITIES.get(job);
+  if (!identity) APPLICATION_IDENTITIES.set(job, identity = identityOf(job, job));
   return identity;
 }
 
@@ -850,11 +895,18 @@ function mergeDuplicateJobs(group: CanonicalJob[]): CanonicalJob {
       return Number(a.employerPostedPrecision !== "date") - Number(b.employerPostedPrecision !== "date");
     });
   const dated = employerDates[0];
-  const publicIdentity = group
+  // Prefer the employer's own link, for the button and for the public address.
+  const direct = ordered.filter((job) => !applicationIdentity(job).redirect);
+  const linked = applicationIdentity(primary).redirect ? direct[0] ?? primary : primary;
+  const publicIdentity = (direct.length ? direct : group)
     .map(stableIdentity)
     .sort()[0];
   return {
     ...primary,
+    applicationUrl: linked.applicationUrl,
+    dedupeKey: linked.dedupeKey,
+    normalizedAtsHostname: linked.normalizedAtsHostname,
+    primarySourceId: linked.primarySourceId,
     id: stableJobId(publicIdentity),
     title: titleRecord.title,
     sponsorship: evidenceRecord?.sponsorship,
@@ -870,11 +922,13 @@ function mergeDuplicateJobs(group: CanonicalJob[]): CanonicalJob {
     compensation: evidenceRecord?.compensation ?? group.find(job=>job.compensation)?.compensation,
     titleQuality: isTruncatedJobTitle(titleRecord.title) ? "truncated" : "complete",
     eligibilityStatus: evidenceRecord?.eligibilityStatus ?? classifyEarlyCareerEligibility(titleRecord.title, primary.roleLevel),
-    legacyId: stableJobId(legacyVisibleIdentity(primary)),
+    legacyId: applicationIdentity(primary).legacyId,
     legacyIds: [...new Set(group.flatMap((job) => {
       const workdayIdentity = priorWorkdayIdentity(job);
       return [
         stableJobId(applicationIdentity(job).application),
+        // A listing joined through its redirect link brings its older address along.
+        direct.length && direct.length < group.length ? applicationIdentity(job).legacyId : null,
         workdayIdentity ? stableJobId(workdayIdentity) : null,
         ...(job.legacyIds ?? []),
       ];
@@ -936,6 +990,21 @@ function deduplicateMappedJobs(mapped: CanonicalJob[]): CanonicalJob[] {
     const owner = ownerByMirrorEvidence.get(provider.mirrorEvidenceKey);
     if (owner === undefined) ownerByMirrorEvidence.set(provider.mirrorEvidenceKey, index);
     else union(owner, index);
+  });
+
+  // A list's redirect link says nothing about the job behind it. Join it to the
+  // employer's listing only when exactly one has the same employer, role, level
+  // and place, so separate openings with the same title stay separate.
+  const directByListing = new Map<string, Set<number>>();
+  identitiesByIndex.forEach(({ listing, redirect }, index) => {
+    if (redirect) return;
+    const roots = directByListing.get(listing);
+    if (roots) roots.add(find(index));
+    else directByListing.set(listing, new Set([find(index)]));
+  });
+  identitiesByIndex.forEach(({ listing, redirect }, index) => {
+    const roots = redirect ? directByListing.get(listing) : undefined;
+    if (roots?.size === 1) union([...roots][0], index);
   });
 
   const groups = new Map<number, CanonicalJob[]>();

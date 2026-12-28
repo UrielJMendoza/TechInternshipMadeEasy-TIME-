@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { FeedUpdate, type FeedTime } from "./FeedUpdate";
 import { searchLabel } from "@/lib/inbox";
 import { Icon } from "./Icon";
 import { SearchInput } from "./SearchInput";
 import { SaveSearch } from "./SavedSearches";
 import { ShareLink } from "./ShareLink";
+import { CompanyLogo } from "./CompanyLogo";
 import { JobCard } from "./JobCard";
 import { useJobPreview } from "./JobPreview";
 import type { JobCardData, JobFilters } from "./job-types";
@@ -57,6 +58,9 @@ function groupAdjacentCompanies(jobs: JobCardData[]): CompanyJobGroup[] {
   return groups;
 }
 
+/** Longer blocks start with this many roles, so one employer cannot fill the page. */
+const ROLES_SHOWN = 3;
+
 type Results = FeedTime & {
   items: JobCardData[];
   total: number;
@@ -92,30 +96,41 @@ export function JobsExplorer({
   const [major, setMajor] = useState<JobFilters["major"]>(initialFilters.major);
   const [niche, setNiche] = useState(initialFilters.niche);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [collapsedCompanyGroups, setCollapsedCompanyGroups] = useState<Set<string>>(
+  const [openCompanyGroups, setOpenCompanyGroups] = useState<Set<string>>(
     () => new Set(),
   );
   const activeMajor = majorOptions.find((option) => option.id === major) ?? majorOptions[0];
   const companyGroups = useMemo(() => groupAdjacentCompanies(jobs), [jobs]);
   const returnPath = initialQuery ? `/jobs?${initialQuery}` : "/jobs";
+  // On a company page every role belongs to one employer, so show them all.
+  const shorten = companyGroups.length > 1;
   const visibleJobs = useMemo(() => companyGroups.flatMap(group =>
-    collapsedCompanyGroups.has(group.key) ? [] : group.items), [companyGroups, collapsedCompanyGroups]);
+    !shorten || openCompanyGroups.has(group.key) ? group.items : group.items.slice(0, ROLES_SHOWN)),
+  [companyGroups, openCompanyGroups, shorten]);
   const { showPreview, dialog } = useJobPreview(visibleJobs, returnPath);
   const cacheKey = `timley:results:${returnPath}`;
+  // Coming back to a role that starts folded: open its employer's block first.
+  const revealListing = useEffectEvent((id: string) => {
+    const group = companyGroups.find(({ items }) => items.slice(ROLES_SHOWN).some(job => job.id === id));
+    if (!group) return;
+    setOpenCompanyGroups(current => new Set(current).add(group.key));
+    requestAnimationFrame(() => document.getElementById("listing-" + id)?.scrollIntoView({ block: "center" }));
+  });
   useEffect(() => {
     if (!window.location.hash.startsWith("#listing-")) return;
-    let frame = 0;
+    let frame = requestAnimationFrame(() => revealListing(window.location.hash.slice(9)));
     try {
       const stored = JSON.parse(sessionStorage.getItem(cacheKey) ?? "null");
       if (!stored || stored.query !== initialQuery || Date.now() - stored.savedAt > 10 * 60_000 ||
           !Array.isArray(stored.jobs) || stored.jobs.length > 720 || !stored.jobs.every((job: JobCardData) =>
             typeof job?.id === "string" && typeof job.title === "string" && typeof job.company === "string" &&
             typeof job.applyUrl === "string" && job.applyUrl.startsWith("https://"))) return;
+      cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         setJobs(stored.jobs);
         setCursor(typeof stored.cursor === "string" ? stored.cursor : null);
         setTotalCount(typeof stored.total === "number" ? stored.total : total);
-        setCollapsedCompanyGroups(new Set(Array.isArray(stored.collapsed) ? stored.collapsed : []));
+        setOpenCompanyGroups(new Set(Array.isArray(stored.open) ? stored.open : []));
         frame = requestAnimationFrame(() => window.scrollTo(0, Math.max(0, Number(stored.scrollY) || 0)));
       });
     } catch { /* Fresh server results remain available when session storage is blocked. */ }
@@ -130,7 +145,7 @@ export function JobsExplorer({
       const keys = Object.keys(sessionStorage).filter(key => key.startsWith("timley:results:"));
       for (const key of keys.slice(0, Math.max(0, keys.length - 5))) sessionStorage.removeItem(key);
       sessionStorage.setItem(cacheKey, JSON.stringify({query:initialQuery,jobs,cursor,total:totalCount,
-        collapsed:[...collapsedCompanyGroups],scrollY:window.scrollY,savedAt:Date.now()}));
+        open:[...openCompanyGroups],scrollY:window.scrollY,savedAt:Date.now()}));
     } catch { /* The filtered return URL still works without session storage. */ }
   }
 
@@ -143,7 +158,7 @@ export function JobsExplorer({
     setAlternatives(page.alternatives ?? []);
     setError("");
     setPaginationStatus("");
-    setCollapsedCompanyGroups(new Set());
+    setOpenCompanyGroups(new Set());
   }
 
   const filterChips = Object.entries(initialFilters).flatMap(([key,value]) => {
@@ -205,7 +220,7 @@ export function JobsExplorer({
   }
 
   function toggleCompanyGroup(groupKey: string) {
-    setCollapsedCompanyGroups((current) => {
+    setOpenCompanyGroups((current) => {
       const next = new Set(current);
       if (next.has(groupKey)) next.delete(groupKey);
       else next.add(groupKey);
@@ -427,7 +442,7 @@ export function JobsExplorer({
             <h2 id="results-title">{initialFilters.sort === "pay" ? "Highest starting pay" : hasActiveFilters ? "Filtered jobs" : "Newest jobs"}</h2>
             <p>{number(totalCount)} matching {totalCount === 1 ? "job" : "jobs"}</p>
             <FeedUpdate<Results> url={"/api/jobs?" + initialQuery} time={time} apply={refresh}
-              paused={loading || jobs.length > 36 || collapsedCompanyGroups.size > 0} protectResults />
+              paused={loading || jobs.length > 36 || openCompanyGroups.size > 0} protectResults />
           </div>
           <div className="results-tools">
             {initialQuery && <SaveSearch query={initialQuery} />}
@@ -439,32 +454,35 @@ export function JobsExplorer({
         {jobs.length > 0 ? (
           <div className="job-list">
             {companyGroups.map((group, index) => {
-              const collapsed = collapsedCompanyGroups.has(group.key);
+              const open = !shorten || openCompanyGroups.has(group.key);
+              const extra = shorten ? group.items.length - ROLES_SHOWN : 0;
               const headingId = `company-group-${index}-heading`;
-              const jobsId = `company-group-${index}-jobs`;
+              const moreId = `company-group-${index}-more`;
+              const line = (job: JobCardData) =>
+                <JobCard job={job} key={job.id} grouped returnTo={returnPath} onPreview={showPreview} />;
               return (
                 // A company can recur across recency groups, so these are
                 // named groups rather than duplicate region landmarks.
                 <div className="company-job-group" role="group" aria-labelledby={headingId} key={group.key}>
+                  <CompanyLogo company={group.company} domain={group.items[0].companyDomain} />
                   <div className="company-group-heading">
-                    <div>
-                      <h3 id={headingId}>{group.company}</h3>
-                      <span>{group.items.length} {group.items.length === 1 ? "role" : "roles"}</span>
-                    </div>
-                    <button
+                    <h3 id={headingId}>{group.company}</h3>
+                    {group.items.length > 1 && <span>{group.items.length} roles</span>}
+                  </div>
+                  <div className="company-group-jobs">
+                    {group.items.slice(0, shorten ? ROLES_SHOWN : undefined).map(line)}
+                    {extra > 0 && <div id={moreId} hidden={!open}>{group.items.slice(ROLES_SHOWN).map(line)}</div>}
+                    {extra > 0 && <button
+                      className="company-group-more"
                       type="button"
-                      aria-expanded={!collapsed}
-                      aria-controls={jobsId}
+                      aria-expanded={open}
+                      aria-controls={moreId}
                       onClick={() => toggleCompanyGroup(group.key)}
                     >
-                      {collapsed ? "Show" : "Hide"}
-                      <span className="sr-only"> jobs at {group.company}</span>
-                    </button>
-                  </div>
-                  <div className="company-group-jobs" id={jobsId} hidden={collapsed}>
-                    {group.items.map((job) => (
-                      <JobCard job={job} key={job.id} returnTo={returnPath} onPreview={showPreview} />
-                    ))}
+                      {open ? "Show fewer" : `Show ${extra} more`}
+                      <span className="sr-only"> at {group.company}</span>
+                      <Icon name="down" size={15} />
+                    </button>}
                   </div>
                 </div>
               );

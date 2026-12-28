@@ -1,4 +1,5 @@
 import { ListingEarnings } from "@/app/components/Pay";
+import { payLabel, placeLabel, roleLabel } from "@/app/components/job-format";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CompanyLogo } from "@/app/components/CompanyLogo";
@@ -69,23 +70,21 @@ export default async function JobDetailPage({ params }: JobDetailProps) {
     notFound();
   }
 
-  const compensation = job.compensation?.replace(/[–—]/g, " to ");
   const dateSource = job.freshnessKind === "posted"
     ? "Verified employer date"
     : job.freshnessKind === "reported"
       ? "Source-reported date"
       : "First observed by Timley";
   const lastCheckedLabel = job.lastCheckedAt ? formatCheckedAt(job.lastCheckedAt) : null;
-  const compensationNote = job.compensation
-    ? "The listing source reports the compensation shown here. Confirm it on the employer application."
-    : "Timley does not have compensation data for this listing. Check the employer application for current terms.";
-  const similar = relatedJobs(job.id, snapshot);
-  const chips = [
-    job.roleLevel,
-    job.workplace === "Not confirmed" ? undefined : job.workplace,
-    compensation,
-    job.sponsorship === "Confirmed" ? "Visa support confirmed" : undefined,
+  const pay = payLabel(job);
+  const visa = job.sponsorship === "Confirmed" ? "Support confirmed"
+    : job.sponsorship ?? (job.listedRestriction ? `${job.listedRestriction}, according to the source` : undefined);
+  const missing = [
+    !job.compensation && "pay",
+    job.workplace === "Not confirmed" && "work style",
+    !visa && "visa sponsorship",
   ].filter(Boolean) as string[];
+  const similar = relatedJobs(job.id, snapshot);
   const jobPosting = jobPostingJsonLd(job);
   const slug = companySlug(job.company);
   const companyPath = slug ? `/internships/${slug}` : null;
@@ -107,22 +106,32 @@ export default async function JobDetailPage({ params }: JobDetailProps) {
             <div className="detail-title">
               <div className="job-meta">
                 {companyPath ? <a className="company-link" href={companyPath}>{job.company}</a> : <span>{job.company}</span>}
-                <Recency kind={job.freshnessKind} label={job.freshnessLabel} timestamp={job.postedAt ?? job.firstSeenAt} precision={job.postedAtPrecision} />
               </div>
-              <h1>{job.title}</h1>
-              <p>{job.location}{job.team ? ` · ${job.team}` : ""}</p>
+              {/* Keep "Co-op" on one line; browsers break after a hyphen. */}
+              <h1>{job.title.split(/(co-ops?)/i).map((part, index) => index % 2 ? <span className="nowrap" key={index}>{part}</span> : part)}</h1>
             </div>
             <JobActions job={job} detail />
-          </div>
-          <div className="detail-facts-line" aria-label="Job attributes">
-            {chips.map(chip => <span key={chip}>{chip}</span>)}
+            <div className="detail-summary">
+              <dl className="detail-key-facts">
+                <div><dt>Location</dt><dd>{job.location.split("; ").join(", or ")}</dd></div>
+                <div><dt>Role</dt><dd>{roleLabel(job)}</dd></div>
+                {pay ? <div><dt>Pay</dt><dd>{pay}</dd></div> : null}
+                {job.deadline ? <div><dt>Apply by</dt><dd><time dateTime={job.deadline}>{new Intl.DateTimeFormat("en-US",{dateStyle:"medium",timeZone:"UTC"}).format(new Date(job.deadline))}</time></dd></div> : null}
+                {visa ? <div><dt>Visa sponsorship</dt><dd>{visa}</dd></div> : null}
+                <div><dt>Date</dt><dd><Recency kind={job.freshnessKind} label={job.freshnessLabel} timestamp={job.postedAt ?? job.firstSeenAt} precision={job.postedAtPrecision} /></dd></div>
+              </dl>
+              {missing.length ? <p className="detail-unknown">
+                Not in the listing: {new Intl.ListFormat("en-US").format(missing)}. Check the employer’s page.
+              </p> : null}
+            </div>
           </div>
 
           <div className="detail-body">
             <div className="detail-copy">
               {job.payScale && <ListingEarnings key={job.id} scale={job.payScale} />}
-              <h2>About this opportunity</h2>
-              <p>{job.summary ?? "Open the employer’s listing for the full description, qualifications and application deadline."}</p>
+              <h2>About this role</h2>
+              <p>{job.summary ?? `Timley has only the basics for this one. ${job.company}’s page has the full description, requirements and closing date.`}</p>
+              {job.compensation && !pay ? <p>Pay, as the source wrote it: {job.compensation}</p> : null}
               {job.requirements?.length ? <><h2>From the employer’s requirements</h2><ul>{job.requirements.map(requirement=><li key={requirement}>{requirement}</li>)}</ul></> : null}
               <a className="autofill-tip" href="/autofill" target="_blank" rel="noopener noreferrer">
                 <Icon name="form" size={24} />
@@ -135,14 +144,12 @@ export default async function JobDetailPage({ params }: JobDetailProps) {
               <h2>Before you apply</h2>
               <ul>
                 {job.eligibilityNeedsReview ? <li>The discovery source lists this as an early-career opportunity. Timley has not confirmed the qualifying graduate or experience requirements; check them with the employer.</li> : null}
-                <li>Review the complete requirements and closing date on the employer’s application page.</li>
-                <li>{compensationNote}</li>
-                <li>After submitting, return here and choose “Yes, I applied” to add this job to your tracker.</li>
+                {job.compensation ? <li>The pay shown here comes from the listing. Confirm it with the employer.</li> : null}
+                <li>After you apply, come back and choose “Yes, I applied” to add this job to your tracker.</li>
               </ul>
             </div>
             <aside className="detail-aside" aria-label="Listing details">
-              <h2>Listing details</h2>
-              <div className="detail-fact"><span>Recency</span><Recency kind={job.freshnessKind} label={job.freshnessLabel} timestamp={job.postedAt ?? job.firstSeenAt} precision={job.postedAtPrecision} /></div>
+              <h2>About this listing</h2>
               {job.foundLabel ? (
                 <div className="detail-fact"><span>Found by Timley</span><strong title={FOUND_TIME_HINT}><time dateTime={job.firstSeenAt}>{job.foundLabel}</time></strong></div>
               ) : null}
@@ -153,19 +160,15 @@ export default async function JobDetailPage({ params }: JobDetailProps) {
               {job.titleIncomplete ? (
                 <div className="detail-fact"><span>Title</span><strong>Source title is shortened</strong></div>
               ) : null}
-              <div className="detail-fact"><span>Visa sponsorship</span><strong>{job.sponsorship ?? (job.listedRestriction ? `${job.listedRestriction} (listed by source, not confirmed)` : "Not confirmed")}</strong></div>
-              {job.deadline ? <div className="detail-fact"><span>Apply by</span><strong><time dateTime={job.deadline}>{new Intl.DateTimeFormat("en-US",{dateStyle:"medium",timeZone:"UTC"}).format(new Date(job.deadline))}</time></strong></div> : null}
+              {job.team && job.team !== "Other" ? <div className="detail-fact"><span>Field</span><strong>{job.team}</strong></div> : null}
               {job.degrees?.length ? <div className="detail-fact"><span>Degrees mentioned</span><strong>{job.degrees.join(", ")}</strong></div> : null}
               {job.evidenceUrl && job.evidenceCheckedAt ? <p className="direct-note">Employer details checked {formatCheckedAt(job.evidenceCheckedAt)}. <a href={job.evidenceUrl} target="_blank" rel="noopener noreferrer">Review the employer source</a>.</p> : null}
-              <div className="detail-fact"><span>Role</span><strong>{job.roleLevel}</strong></div>
-              <div className="detail-fact"><span>Work style</span><strong>{job.workplace}</strong></div>
               {lastCheckedLabel && job.lastCheckedAt ? (
                 <div className="detail-fact">
                   <span>Feed last checked</span>
                   <strong><time dateTime={job.lastCheckedAt}>{lastCheckedLabel}</time></strong>
                 </div>
               ) : null}
-              <div className="detail-fact"><span>Application</span><strong>Employer website</strong></div>
               {job.possibleRepost ? (
                 <p className="direct-note">The source-reported date is newer than Timley’s first observation. It may reflect a repost or a source update.</p>
               ) : null}
@@ -185,7 +188,7 @@ export default async function JobDetailPage({ params }: JobDetailProps) {
                 <span>{match.company}</span>
                 <Icon name="arrow" />
                 <strong>{match.title}</strong>
-                <small>{match.location}</small>
+                <small>{placeLabel(match.location)}</small>
               </RelatedJobLink>
             ))}
           </div>

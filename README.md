@@ -20,6 +20,10 @@ Home and All jobs share job title, company and location suggestions. Focusing a 
 
 On small screens, the bottom bar connects Home, All jobs, For you, My jobs and Inbox. The Tools menu offers résumé matching, autofill and interview practice. The My jobs count comes from the existing browser tracker. No new personal data is stored.
 
+Results are grouped by employer, with one line per role. An employer's fourth and later roles start folded, and every role is still in the page.
+
+`lib/jobs/listing-text.ts` tidies the text that sources supply, so one place, employer or pay rate always reads the same way. It never adds a fact. The importer writes `onsite` whenever a source says nothing, so the site shows a work style only when the employer, title or location names one. A list's redirect link joins the employer's own listing when exactly one has the same employer, role, level and place. Public job IDs are based on the text as supplied, so changes to these rules keep existing links working.
+
 ## Accounts and daily picks
 
 At `/today` students can choose a role type, field, keyword, location and remote filter. The page limits each review to five jobs, avoids repeated employers when possible and skips existing saves. Skips expire on the next local calendar day. Accounts sync these filters. At `/account`, choose a username and password or a passkey. Keep the one-time password recovery code safe. Each sign-in method creates its own account. Guests can use the full search and tracker.

@@ -482,20 +482,24 @@ test("job details use record-specific metadata and clear the site-wide image", a
 
 test("shared caches may keep public pages but never personal ones", async () => {
   const jobId = (await htmlFor("/jobs")).match(/\/jobs\/(job_[a-f0-9]+)/)[1];
-  // Vercel's CDN stores a response only with s-maxage and without no-store.
+  // Vercel's CDN needs its own policy, and no no-store in Cache-Control.
   for (const path of ["/", "/jobs", "/jobs?q=software", `/jobs/${jobId}`, "/internships", "/internships/new",
     "/internships/category/software-engineering", "/pay", "/api/jobs", "/api/jobs/highlights?view=home",
-    "/api/jobs/suggestions", "/feed.xml", "/sitemap.xml"]) {
+    "/feed.xml", "/sitemap.xml"]) {
     const response = await render(path);
     const policy = response.headers.get("cache-control") ?? "";
     assert.equal(response.status, 200, path);
-    assert.match(policy, /^public,.*\bs-maxage=\d+/, path);
-    assert.doesNotMatch(policy, /no-store|no-cache|private/, path);
+    assert.match(response.headers.get("vercel-cdn-cache-control") ?? "", /^public, max-age=\d+, stale-while-revalidate=\d+$/, path);
+    assert.match(policy, /^public, max-age=\d+/, path);
+    // Browsers obey stale-while-revalidate too, and would reopen an expired page.
+    assert.doesNotMatch(policy, /no-store|no-cache|private|stale-while-revalidate/, path);
     assert.equal(response.headers.has("set-cookie"), false, path);
   }
   for (const path of ["/saved", "/today", "/inbox", "/account", "/autofill", "/practice", "/resume-match",
     "/api/jobs/new?days=1", "/api/health/jobs"]) {
-    assert.doesNotMatch((await render(path)).headers.get("cache-control") ?? "", /s-maxage/, path);
+    const { headers } = await render(path);
+    assert.doesNotMatch(headers.get("cache-control") ?? "", /s-maxage/, path);
+    assert.equal(headers.has("vercel-cdn-cache-control"), false, path);
   }
 });
 

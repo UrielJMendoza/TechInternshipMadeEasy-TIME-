@@ -17,7 +17,7 @@ export async function GET(request: Request) {
         through: snapshot.fallbackCapturedAt ?? snapshot.asOf, cached: !!snapshot.fallbackCapturedAt,
         alternatives: page.total ? [] : broaderSearches(filters, snapshot, page.evaluatedAt),
       },
-      { headers: { "cache-control": JOBS_API_CACHE } },
+      { headers: JOBS_API_CACHE },
     );
   } catch (error) {
     if (error instanceof InvalidCursorError) {

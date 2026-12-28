@@ -67,7 +67,7 @@ export async function GET(request: Request) {
     return new Response(body, {
       headers: {
         "content-type": "application/rss+xml; charset=utf-8",
-        "cache-control": RSS_CACHE,
+        ...RSS_CACHE,
       },
     });
   } catch {

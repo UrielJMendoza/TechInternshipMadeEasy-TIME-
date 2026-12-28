@@ -1,8 +1,8 @@
 /**
  * How long shared caches may reuse Timley's public responses.
  *
- * Vercel's CDN stores a function response only when Cache-Control has
- * `s-maxage` and no `no-store`. `max-age` alone reaches browsers, not the CDN,
+ * Vercel's CDN stores a function response only when a shared policy asks for it
+ * and Cache-Control has no `no-store`. `max-age` alone reaches browsers, not the CDN,
  * so every crawler, feed reader and open tab ran the function. The hosting plan
  * meters that CPU time, and running out takes the site offline.
  *
@@ -11,8 +11,19 @@
  * are stored together, and a different URL is always a different render, so a
  * request still cannot choose content that matches a known nonce.
  */
-function shared({ browser, fresh, stale }: { browser: number; fresh: number; stale: number }): string {
-  return `public, max-age=${browser}, s-maxage=${fresh}, stale-while-revalidate=${stale}`;
+export type CachePolicy = { "cache-control": string; "vercel-cdn-cache-control": string };
+
+/**
+ * Browsers and the CDN get separate headers. Browsers obey
+ * `stale-while-revalidate` too, so in Cache-Control it would reopen an old copy
+ * of a page, with a results cursor that has expired. Vercel reads its own
+ * header first and does not pass it on.
+ */
+function shared({ browser, fresh, stale }: { browser: number; fresh: number; stale: number }): CachePolicy {
+  return {
+    "cache-control": browser ? `public, max-age=${browser}` : "public, max-age=0, must-revalidate",
+    "vercel-cdn-cache-control": `public, max-age=${fresh}, stale-while-revalidate=${stale}`,
+  };
 }
 
 const MINUTE = 60;
@@ -28,7 +39,7 @@ export const SITEMAP_CACHE = shared({ browser: 0, fresh: HOUR, stale: 24 * HOUR 
 const PUBLIC_PAGES = new Set(["/", "/jobs", "/internships", "/pay", "/alerts", "/how-it-works"]);
 
 /** The shared cache policy for a page, or null for pages that must not be stored. */
-export function pageCacheControl(pathname: string): string | null {
+export function pageCachePolicy(pathname: string): CachePolicy | null {
   return PUBLIC_PAGES.has(pathname) || pathname.startsWith("/jobs/") || pathname.startsWith("/internships/")
     ? PAGE_CACHE
     : null;

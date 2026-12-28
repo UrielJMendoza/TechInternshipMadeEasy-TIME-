@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { pageCacheControl, SITEMAP_CACHE } from "@/lib/http/cache-policy";
+import { pageCachePolicy, SITEMAP_CACHE } from "@/lib/http/cache-policy";
 import { createNonce, pageContentSecurityPolicy } from "@/lib/http/content-security-policy";
 import { currentJobUrl } from "@/lib/navigation/job-return-path";
 
@@ -16,11 +16,11 @@ import { currentJobUrl } from "@/lib/navigation/job-return-path";
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname === "/sitemap.xml") {
-    return NextResponse.next({ headers: { "cache-control": SITEMAP_CACHE } });
+    return NextResponse.next({ headers: SITEMAP_CACHE });
   }
   const moved = currentJobUrl(new URL(request.url));
   if (moved) {
-    return NextResponse.redirect(moved, { status: 308, headers: { "cache-control": SITEMAP_CACHE } });
+    return NextResponse.redirect(moved, { status: 308, headers: SITEMAP_CACHE });
   }
 
   const policy = pageContentSecurityPolicy(createNonce(), {
@@ -30,9 +30,11 @@ export function proxy(request: NextRequest) {
   requestHeaders.set("content-security-policy", policy);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("content-security-policy", policy);
-  const cacheControl = pageCacheControl(pathname);
+  const cachePolicy = pageCachePolicy(pathname);
   // Client-side render payloads share a page's address; leave those unstored.
-  if (cacheControl && !request.headers.has("rsc")) response.headers.set("cache-control", cacheControl);
+  if (cachePolicy && !request.headers.has("rsc")) {
+    for (const [name, value] of Object.entries(cachePolicy)) response.headers.set(name, value);
+  }
   return response;
 }
 

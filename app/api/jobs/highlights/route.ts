@@ -8,5 +8,5 @@ export async function GET(request: Request) {
   const snapshot = await getPublicJobsSnapshot();
   const summary = params.get("view") === "home" ? homeHighlights(snapshot)
     : getPaySummary(snapshot, parseFilters(params).level);
-  return Response.json(summary, { headers: { "cache-control": JOBS_API_CACHE } });
+  return Response.json(summary, { headers: JOBS_API_CACHE });
 }

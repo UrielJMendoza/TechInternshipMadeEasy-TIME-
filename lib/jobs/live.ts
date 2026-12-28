@@ -443,9 +443,7 @@ const MAPPED_ROWS = new WeakMap<LiveJobRow, MappedRow>();
  * the result at only a few known moments: when the role was discovered, when it
  * was posted, and when its employer receipt starts and stops counting.
  */
-function mapRow(row: LiveJobRow, asOf: string, evidenceAsOf: string): CanonicalJob | null {
-  const at = Date.parse(asOf);
-  const evidenceAt = Date.parse(evidenceAsOf);
+function mapRow(row: LiveJobRow, asOf: string, at: number, evidenceAt: number): CanonicalJob | null {
   const known = MAPPED_ROWS.get(row);
   if (known && at >= known.asOf.from && at < known.asOf.until &&
     evidenceAt >= known.evidenceAsOf.from && evidenceAt < known.evidenceAsOf.until) return known.job;
@@ -479,8 +477,9 @@ function rowToCanonicalJob(row: LiveJobRow, asOf: string, evidence: Record<strin
   const lastCheckedAt = timestamp(row.last_checked_at);
   const rawPostedAt = optionalText(evidence.postedAt) ?? optionalText(row.posted_date);
   const sanitizedEmployerPostedAt = sanitizeEmployerPostedAt(rawPostedAt, asOf);
+  // These are all canonical UTC timestamps, which compare correctly as text.
   const employerPostedAt = sanitizedEmployerPostedAt &&
-    Date.parse(sanitizedEmployerPostedAt) <= Date.parse(asOf)
+    sanitizedEmployerPostedAt <= asOf
     ? sanitizedEmployerPostedAt
     : null;
   const roleType = row.role_type;
@@ -497,8 +496,7 @@ function rowToCanonicalJob(row: LiveJobRow, asOf: string, evidence: Record<strin
   ) {
     return null;
   }
-  if (Date.parse(firstSeenAt) > Date.parse(asOf)) return null;
-  if (Date.parse(lastSeenAt) < Date.parse(firstSeenAt)) return null;
+  if (firstSeenAt > asOf || lastSeenAt < firstSeenAt) return null;
 
   const { hostname } = new URL(applicationUrl);
   const primarySourceId = sourceIdFor(row, hostname);
@@ -793,8 +791,8 @@ export function providerIdentityFromUrl(
 type ApplicationIdentity = {
   application: string;
   provider: ProviderIdentity | null;
-  /** The ID this listing had when IDs came from its visible text. */
-  legacyId: string;
+  /** The ID this listing had when IDs came from its visible text. Only old links need it. */
+  legacyId: () => string;
   /** Employer, role and first place, for matching a list's redirect link to the real one. */
   listing: string;
   /** Whether the link belongs to a job list and only forwards to the employer. */
@@ -805,13 +803,14 @@ const APPLICATION_IDENTITIES = new WeakMap<CanonicalJob, ApplicationIdentity>();
 const LIST_REDIRECT_HOSTS = new Set(["go.vansh.nyc", "simplify.jobs"]);
 
 function identityOf(job: CanonicalJob, supplied: VisibleText): ApplicationIdentity {
+  let legacyId: string | undefined;
   return {
     application: job.dedupeKey ?? canonicalApplicationKey(job.applicationUrl),
     provider: providerIdentityFromUrl(job.applicationUrl, supplied.companyName),
-    legacyId: stableJobId(legacyVisibleIdentity(supplied)),
+    legacyId: () => legacyId ??= stableJobId(legacyVisibleIdentity(supplied)),
     listing: [
       job.normalizedEmployer,
-      job.title.normalize("NFKC").toLowerCase().replace(/[^a-z0-9+#]+/g, " ").trim(),
+      job.title.toLowerCase().replace(/[^a-z0-9+#]+/g, " ").trim(),
       job.roleLevel,
       job.location.split("; ")[0].replace(/ \+\d+$/, "").toLowerCase(),
     ].join("\u001f"),
@@ -922,13 +921,13 @@ function mergeDuplicateJobs(group: CanonicalJob[]): CanonicalJob {
     compensation: evidenceRecord?.compensation ?? group.find(job=>job.compensation)?.compensation,
     titleQuality: isTruncatedJobTitle(titleRecord.title) ? "truncated" : "complete",
     eligibilityStatus: evidenceRecord?.eligibilityStatus ?? classifyEarlyCareerEligibility(titleRecord.title, primary.roleLevel),
-    legacyId: applicationIdentity(primary).legacyId,
+    get legacyId() { return applicationIdentity(primary).legacyId(); },
     legacyIds: [...new Set(group.flatMap((job) => {
       const workdayIdentity = priorWorkdayIdentity(job);
       return [
         stableJobId(applicationIdentity(job).application),
         // A listing joined through its redirect link brings its older address along.
-        direct.length && direct.length < group.length ? applicationIdentity(job).legacyId : null,
+        direct.length && direct.length < group.length ? applicationIdentity(job).legacyId() : null,
         workdayIdentity ? stableJobId(workdayIdentity) : null,
         ...(job.legacyIds ?? []),
       ];
@@ -1026,13 +1025,15 @@ function buildLiveSnapshotFromRows(
   if (!Number.isFinite(asOfDate.getTime())) throw new TypeError("asOf must be a valid date");
   const asOf = asOfDate.toISOString();
   const mapped: CanonicalJob[] = [];
+  const at = asOfDate.getTime();
+  const evidenceAt = evidenceAsOf === undefined ? at : Date.parse(evidenceAsOf);
   let invalidRows = 0;
   for (const row of rows) {
     if (typeof row !== "object" || row === null) {
       invalidRows += 1;
       continue;
     }
-    const job = mapRow(row as LiveJobRow, asOf, evidenceAsOf ?? asOf);
+    const job = mapRow(row as LiveJobRow, asOf, at, evidenceAt);
     if (job) mapped.push(job);
     else invalidRows += 1;
   }

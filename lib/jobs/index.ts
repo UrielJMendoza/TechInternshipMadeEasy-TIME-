@@ -562,8 +562,8 @@ export function normalizeRequisitionId(value: string | null | undefined): string
 }
 
 export function isTruncatedJobTitle(value: string): boolean {
-  // NFKC spells the ellipsis character as three periods.
-  return value.normalize("NFKC").trimEnd().endsWith("...");
+  const text = value.trimEnd();
+  return text.endsWith("...") || text.endsWith("…");
 }
 
 function hasExplicitEarlyCareerEvidence(title: string): boolean {

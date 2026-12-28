@@ -116,8 +116,12 @@ function remember<Value>(compute: (raw: string) => Value): (raw: string) => Valu
   };
 }
 
+// Four in five locations already read "City, ST", alone or in a list.
+const TIDY_LOCATION = /^(?!.*(?:New York City|Remote|Hybrid|[Oo]nsite|Office|USA?\b))[A-Z][A-Za-z.' ]+, [A-Z]{2}(?:; [A-Z][A-Za-z.' ]+, [A-Z]{2})*$/;
+
 /** Make one listing's location readable. Unknown formats keep their own words. */
 export const parseLocation = remember((raw: string): ListingLocation => {
+  if (TIDY_LOCATION.test(raw)) return { label: raw };
   const source = raw.normalize("NFKC").replace(/\s+/g, " ").trim();
   const segments = source.split(/\s*[;|]\s*|(?<=, [A-Z]{2})\s+or\s+(?=[A-Z])/).filter(Boolean);
   const places: string[] = [];
@@ -148,8 +152,11 @@ export function workplaceInTitle(title: string): ListingLocation["workplace"] {
 
 /** Drop a place at the end of a title when the listing already shows it. */
 export function withoutRepeatedPlace(title: string, location: string): string {
+  if (!/, ?[A-Z]{2}\)?$/.test(title)) return title;
   const end = title.match(/^(.{8,}?)\s*(?:[-–—|,]\s*|\()([A-Z][A-Za-z .'-]+,\s*[A-Z]{2})\)?$/);
-  return end && parseLocation(end[2]).label === location ? end[1].replace(/[\s\-–—|,]+$/, "") : title;
+  const place = end && parseLocation(end[2]);
+  // Keep "Onsite in Dallas, TX": it says more than the place.
+  return end && place && place.label === location && !place.workplace ? end[1].replace(/[\s\-–—|,]+$/, "") : title;
 }
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " " };
@@ -168,7 +175,7 @@ const KEEP_UPPERCASE = new Set(("AI API AR ASIC BI CAD CI CPU CS DB EE EV FP FPG
   "OS PCB PM QA R&D RF RTL SOC SQL SRE SW TV UI US USA UX VLSI VR").split(" "));
 
 // Most titles need no work, so look for a reason before doing any.
-const UNTIDY_TITLE = /&(?:[a-z]+|#\d+);|\*\*|__|\s\s|[\u200b-\u200d\ufeff]|^[\s\-–—|,:*a-z]|[\s\-–—|,:*]$|\(\s|\s[,)]|\d{4}/;
+const UNTIDY_TITLE = /&(?:[a-z]+|#\d+);|\*\*|__|\s\s|[\u200b-\u200d\ufeff]|^[\s\-–—|,:*a-z]|[\s\-–—|,:*]$|\(\s|\s[,)]|\b(?:[Rr][Ee][Qq]|JR|R)[-\s#:\w]{0,12}\d{4}/;
 
 /** Fix shouting and stray markup, and drop internal requisition numbers. */
 export function cleanTitle(raw: string): string {
@@ -229,6 +236,7 @@ export function fieldsFromTitle(title: string, given: JobFields): JobFields {
   if (nicheIds.includes("cloud-infra") && /\bst\.? cloud\b/i.test(title) && !/\bcloud\b/i.test(title.replace(/\bst\.? cloud\b/gi, ""))) {
     return { category: "other", majorIds: ["all"], nicheIds: ["all"] };
   }
+  if (nicheIds.length > 1 && !/cyber/i.test(title)) return given;
   const unsorted = nicheIds.length === 1 && nicheIds[0] === "all" && majorIds.length === 1 && majorIds[0] === "all";
   const rules = unsorted
     ? FIELD_RULES.filter(([pattern]) => pattern.test(title))
@@ -245,5 +253,5 @@ export function fieldsFromTitle(title: string, given: JobFields): JobFields {
 
 /** Hourly store jobs that a new-grad list picked up by mistake. */
 export function isStoreShift(title: string): boolean {
-  return /\bstore\s?#\s?\d/i.test(title) && /\b(?:barista|cashier|crew|clerk|associate|shift)\b/i.test(title);
+  return title.includes("#") && /\bstore\s?#\s?\d/i.test(title) && /\b(?:barista|cashier|crew|clerk|associate|shift)\b/i.test(title);
 }

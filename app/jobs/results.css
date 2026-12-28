@@ -34,7 +34,8 @@
 .job-facts .role-stack { font-size: 14px; }
 .job-card .rate-badge { padding: 0; background: none; color: #075f3f; font-size: 14px; font-weight: 680; }
 .visa-note { font-size: 13px; color: var(--dim); }
-.found-time { white-space: nowrap; }
+.job-card .recency, .found-time { white-space: nowrap; }
+.feed-preview .job-card:has(.job-facts) { grid-template-columns: 44px minmax(0, 1fr) minmax(280px, 26%) auto; }
 .new-dot {
   display: inline-block; width: 8px; height: 8px; margin-right: 8px;
   border-radius: 50%; background: #0c9c68; vertical-align: .12em;
@@ -80,7 +81,7 @@
   .job-line .found-time { display: none; }
 
   /* The same bottom row on the home page and the weekly list. */
-  .feed-preview .job-card { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  .feed-preview .job-card, .feed-preview .job-card:has(.job-facts) { grid-template-columns: 36px minmax(0, 1fr) auto; }
   .feed-preview .job-primary { grid-area: 1 / 2 / 2 / 4; }
   .feed-preview .listing-tags { grid-area: 2 / 2 / 3 / 4; display: flex; flex-wrap: wrap; gap: 2px 14px; }
   .feed-preview .job-facts { grid-area: 2 / 2; padding: 0; gap: 3px; }
